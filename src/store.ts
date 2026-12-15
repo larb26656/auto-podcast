@@ -139,8 +139,12 @@ export class Store {
 		}
 	}
 	release(_token: number) {
-		this.lockDb?.exec("ROLLBACK");
-		this.lockDb?.close();
+		const db = this.lockDb;
 		this.lockDb = undefined;
+		try {
+			db?.exec("ROLLBACK");
+		} finally {
+			db?.close();
+		}
 	}
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Command, CommanderError } from "commander";
 import { submit, generate, status, list, cancel } from "./commands/jobs";
-import { worker } from "./commands/worker";
+import { worker, workerOwnsRegistry } from "./commands/worker";
 import { compileFile, renderFile } from "./commands/dialogue";
 import { cache, clean } from "./commands/storage";
 import { voices, checkReadiness, providers } from "./commands/environment";
@@ -72,7 +72,7 @@ async function main() {
 	}
 	let cleanupError: unknown;
 	try {
-		await closeRegistry(providersRegistry);
+		if (!workerOwnsRegistry) await closeRegistry(providersRegistry);
 	} catch (error) {
 		cleanupError = error;
 	}
