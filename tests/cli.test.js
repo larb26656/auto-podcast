@@ -151,8 +151,8 @@ test("unavailable voice catalogues return clear JSON diagnostics", () => {
 			preload,
 			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
 const original = registry.registry;
-registry.registry = (...args) => {
-  const providers = original(...args);
+registry.registry = async (...args) => {
+  const providers = await original(...args);
   providers.wayu.voices = () => { throw new Error("catalogue offline"); };
   return providers;
 };`,
@@ -192,8 +192,8 @@ test("CLI reports both command and provider cleanup failures", () => {
 			preload,
 			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
 const original = registry.registry;
-registry.registry = (...args) => {
- const providers = original(...args);
+registry.registry = async (...args) => {
+ const providers = await original(...args);
  providers.wayu.create = () => ({ synthesize() {}, close() { throw new Error("cleanup broke"); } });
  return providers;
 };`,

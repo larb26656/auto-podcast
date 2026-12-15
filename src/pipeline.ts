@@ -2,7 +2,7 @@ import type { Registry } from "./registry";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { VOICES, MODEL_REVISION } from "./providers/wayu";
+import { MODEL_REVISION } from "./providers/wayu";
 import type { Provider } from "./providers/types";
 import { wav, pcmData } from "./audio/wav";
 import { plan } from "./audio/plan";
@@ -257,18 +257,19 @@ export function readiness(providers: Registry) {
 					{ encoding: "utf8" },
 				).status === 0
 			: null;
-	const providerReady = providers.wayu.readiness().ready;
+	const providerState = providers.wayu.readiness();
 	return {
 		node: process.versions.node,
-		python: providerReady,
+		python: providerState.ready,
 		pythonCommand,
-		pythonError: providerReady
+		pythonError: providerState.ready
 			? undefined
-			: python.stderr ||
+			: providerState.message ||
+				python.stderr ||
 				python.error?.message ||
 				"Python dependencies unavailable",
 		ffmpeg: ffmpeg.status === 0,
-		voices: VOICES,
+		voices: providers.wayu.voices().map((voice) => voice.id),
 		modelCached: cached,
 		modelAction:
 			cached === false

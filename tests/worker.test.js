@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { Store, compile, registry } = require("../dist/core");
-const testRegistry = () => registry();
+const { Store, compile } = require("../dist/core");
+const testRegistry = () => require("../dist/providers/registry").registry();
 const cli = path.resolve(__dirname, "../dist/cli.js");
 
 function invoke(args, env) {

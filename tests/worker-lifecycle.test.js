@@ -20,7 +20,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 	const active = new Promise((resolve) => (started = resolve));
 	let finish;
 	const gate = new Promise((resolve) => (finish = resolve));
-	const providers = composeRegistry({
+	const providers = await composeRegistry({
 		fake: {
 			voices: () => [{ id: "v", name: "v" }],
 			cacheIdentity: "v1",
@@ -81,7 +81,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 	const store = new Store(dir);
 	const events = [];
 	let created = 0;
-	const providers = composeRegistry({
+	const providers = await composeRegistry({
 		fake: {
 			voices: () => [{ id: "v", name: "v" }],
 			cacheIdentity: "v1",
@@ -141,7 +141,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		}),
 	});
 	configureRegistry(
-		composeRegistry({ one: definition("one"), two: definition("two") }),
+		await composeRegistry({ one: definition("one"), two: definition("two") }),
 	);
 	const descriptor = Object.getOwnPropertyDescriptor(Store.prototype, "jobs");
 	Object.defineProperty(Store.prototype, "jobs", {

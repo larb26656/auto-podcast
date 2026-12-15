@@ -4,7 +4,7 @@ const test = require("node:test"),
 	os = require("node:os"),
 	path = require("node:path");
 const c = require("../dist/core");
-const testRegistry = () => c.registry();
+const testRegistry = () => require("../dist/providers/registry").registry();
 function asTestRegistry(provider) {
 	if (!provider || typeof provider.synthesize !== "function") return provider;
 
@@ -628,7 +628,7 @@ test("registry versions isolate caches and resources close at shutdown", async (
 			created: Date.now(),
 		};
 		store.add(job);
-		const providers = c.composeRegistry({ wayu: definition(version) });
+		const providers = await c.composeRegistry({ wayu: definition(version) });
 		await c.runJob(store, job, asTestRegistry(providers));
 		await c.closeRegistry(providers);
 		assert.equal(job.status, "completed", job.error?.message);
@@ -711,7 +711,7 @@ test("registry provider closes after synthesis fails", async () => {
 		created: Date.now(),
 	};
 	store.add(job);
-	const providers = c.composeRegistry({ wayu: definition });
+	const providers = await c.composeRegistry({ wayu: definition });
 	await c.runJob(store, job, asTestRegistry(providers));
 	assert.equal(job.status, "failed");
 	assert.equal(closed, false);
@@ -891,7 +891,7 @@ test("all instantiated providers close when one close fails", async () => {
 		fs.mkdtempSync(path.join(os.tmpdir(), "close-all-")),
 	);
 	const closed = [];
-	const providers = c.composeRegistry(
+	const providers = await c.composeRegistry(
 		Object.fromEntries(
 			["first", "second"].map((name) => [
 				name,
@@ -937,7 +937,7 @@ test("mixed providers route distinct audio and close on cancellation", async () 
 	);
 	const closed = [],
 		calls = [];
-	const providers = c.composeRegistry(
+	const providers = await c.composeRegistry(
 		Object.fromEntries(
 			["first", "second"].map((name, i) => [
 				name,
@@ -1077,7 +1077,7 @@ test("synthesis error remains visible when cleanup also fails", async () => {
 		created: Date.now(),
 	};
 	store.add(job);
-	const providers = c.composeRegistry({
+	const providers = await c.composeRegistry({
 		wayu: {
 			cacheIdentity: "failed",
 			voices: () => [],
@@ -1104,7 +1104,7 @@ test("application registry keeps providers alive across jobs until shutdown", as
 	);
 	let created = 0,
 		closed = 0;
-	const providers = c.composeRegistry({
+	const providers = await c.composeRegistry({
 		wayu: {
 			voices: () => [{ id: "voice", name: "Voice" }],
 			cacheIdentity: "v1",

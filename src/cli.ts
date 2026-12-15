@@ -9,8 +9,6 @@ import { voices, checkReadiness, providers } from "./commands/environment";
 import { registry, closeRegistry } from "./registry";
 import { configureRegistry } from "./commands/context";
 
-const providersRegistry = registry();
-configureRegistry(providersRegistry);
 const program = new Command();
 program
 	.name("auto-podcast")
@@ -64,7 +62,10 @@ command("worker", "Process queued jobs").action(worker);
 
 async function main() {
 	let workError: unknown;
+	let providersRegistry: Awaited<ReturnType<typeof registry>> | undefined;
 	try {
+		providersRegistry = await registry();
+		configureRegistry(providersRegistry);
 		await program.parseAsync(process.argv);
 	} catch (error) {
 		if (!(error instanceof CommanderError && error.exitCode === 0))
@@ -72,7 +73,8 @@ async function main() {
 	}
 	let cleanupError: unknown;
 	try {
-		if (!workerOwnsRegistry) await closeRegistry(providersRegistry);
+		if (providersRegistry && !workerOwnsRegistry)
+			await closeRegistry(providersRegistry);
 	} catch (error) {
 		cleanupError = error;
 	}

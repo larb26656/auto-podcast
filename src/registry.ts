@@ -3,19 +3,33 @@ import type { Registry } from "./providers/types";
 
 export type { Voice, ProviderDefinition, Registry } from "./providers/types";
 
-export function registry(
+export async function registry(
 	options: { includeTestProviders?: boolean } = {},
-): Registry {
+): Promise<Registry> {
 	return composeRegistry(providerRegistry(options));
 }
 
-export function composeRegistry(definitions: Registry): Registry {
-	return Object.fromEntries(
-		Object.entries(definitions).map(([name, definition]) => {
+export async function composeRegistry(
+	definitions: Registry,
+): Promise<Registry> {
+	const composed: Registry = Object.create(null);
+	try {
+		for (const [name, definition] of Object.entries(definitions)) {
 			const instance = definition.create();
-			return [name, { ...definition, create: () => instance }];
-		}),
-	);
+			composed[name] = { ...definition, create: () => instance };
+		}
+		return composed;
+	} catch (error) {
+		try {
+			await closeRegistry(composed);
+		} catch (cleanupError) {
+			throw new AggregateError(
+				[error, cleanupError],
+				`Provider creation failed: ${String(error)}; ${String(cleanupError)}`,
+			);
+		}
+		throw error;
+	}
 }
 
 export async function closeRegistry(providers: Registry): Promise<void> {
