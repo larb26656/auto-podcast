@@ -4,16 +4,16 @@
 
 **Blocked by:** 03: Submit and inspect background jobs; 04: Reuse clips and regenerate selected speech.
 
-**Status:** resolved
+**Status:** claimed
 
-## Answer
+## Implementation status
 
-Generation and rendering are separate persisted stages; assets and playback plans are retained on the job, and plan construction requires all assets.
+Work is in progress; the acceptance criteria below are not all verified.
 
-- [x] An author can submit generation separately and inspect its job status and resulting assets.
-- [x] An author can request rendering separately from a specified compiled snapshot and matching available assets, selecting MP3 or WAV.
-- [x] A playback plan is created only when every required asset is present; missing assets produce actionable errors.
-- [x] Tests verify stage-by-stage operation and consistency with the complete pipeline.
+- [ ] An author can submit generation separately and inspect its job status and resulting assets.
+- [ ] An author can request rendering separately from a specified compiled snapshot and matching available assets, selecting MP3 or WAV.
+- [ ] A playback plan is created only when every required asset is present; missing assets produce actionable errors.
+- [ ] Tests verify stage-by-stage operation and consistency with the complete pipeline.
 
 ## Comments
 

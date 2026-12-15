@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: Submit and inspect background jobs; 04: Reuse clips and regenerate selected speech.
 
-**Status:** resolved
+**Status:** claimed
 
-## Answer
+## Implementation status
 
-Cancellation is persisted and checked between speech clips; completed cache entries and job snapshots remain after failures.
+Work is in progress; the acceptance criteria below are not all verified.
 
 - [ ] A queued or running job can be cancelled; a running synthesis finishes its current clip before cancellation takes effect.
 - [ ] An interrupted job is recovered when the worker restarts, reuses valid completed assets, and eventually reports its outcome.

@@ -1,0 +1,148 @@
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { VOICES } from "./compiler";
+import { Provider, WayuProvider, wav, plan, pcmData } from "./provider";
+import { Store, Job } from "./store";
+export async function generate(
+  s: Store,
+  j: Job,
+  p: Provider = new WayuProvider(),
+) {
+  j.stage = "generate";
+  j.progress.completed = 0;
+  for (const e of j.snapshot.entries) {
+    if (e.type !== "speech") continue;
+    if (s.get(j.id)?.cancel) {
+      j.status = "cancelled";
+      s.update(j);
+      return j;
+    }
+    j.progress.current = e.id;
+    s.update(j);
+    let b: Buffer | undefined = s.cache(e);
+    if (!b) {
+      b = await p.synthesize(e);
+      s.put(e, b);
+    }
+    (j.assets ??= {})[e.id] = b.toString("base64");
+    j.progress.completed++;
+    s.update(j);
+  }
+  delete j.progress.current;
+  if (s.get(j.id)?.cancel) j.status = "cancelled";
+  j.stage = "generated";
+  s.update(j);
+  return j;
+}
+export async function render(s: Store, j: Job) {
+  const a: Record<string, Buffer> = {};
+  for (const [k, v] of Object.entries(j.assets || {}))
+    a[k] = Buffer.from(v, "base64");
+  j.stage = "render";
+  s.update(j);
+  j.plan = plan(j.snapshot, a);
+  const all = wav(
+    Buffer.concat(
+      j.snapshot.entries.map((e) =>
+        e.type === "silence"
+          ? Buffer.alloc(e.durationMs * 48)
+          : pcmData(a[e.id]),
+      ),
+    ),
+  );
+  const out = path.join(s.dir, "jobs", j.id + "." + j.snapshot.export.format);
+  if (j.snapshot.export.format === "mp3") {
+    const result = spawnSync(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "wav",
+        "-i",
+        "pipe:0",
+        "-ac",
+        "1",
+        "-codec:a",
+        "libmp3lame",
+        "-b:a",
+        "128k",
+        out,
+      ],
+      { input: all },
+    );
+    if (result.status !== 0)
+      throw new Error(
+        `FFmpeg failed: ${result.stderr?.toString() || result.error?.message}`,
+      );
+  } else fs.writeFileSync(out, all);
+  j.output = out;
+  if (j.snapshot.export.destination) {
+    const destination = j.snapshot.export.destination;
+    const temp = path.join(
+      path.dirname(destination),
+      `.${path.basename(destination)}.${process.pid}.${Date.now()}.tmp`,
+    );
+    try {
+      fs.copyFileSync(out, temp, fs.constants.COPYFILE_EXCL);
+      if (j.snapshot.export.overwrite) fs.renameSync(temp, destination);
+      else {
+        fs.linkSync(temp, destination);
+        fs.unlinkSync(temp);
+      }
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  }
+  j.stage = "done";
+  j.status = "completed";
+  s.update(j);
+  return j;
+}
+export async function runJob(
+  s: Store,
+  j: Job,
+  p: Provider = new WayuProvider(),
+) {
+  j.status = "running";
+  s.update(j);
+  try {
+    await generate(s, j, p);
+    if (j.status !== "cancelled") {
+      if (j.stage === "generated" && (j as any).generateOnly) {
+        j.status = "completed";
+        s.update(j);
+      } else await render(s, j);
+    }
+  } catch (e: any) {
+    j.status = "failed";
+    j.error = { stage: j.stage, clip: j.progress.current, message: e.message };
+    s.update(j);
+  }
+}
+export function readiness() {
+  const pythonCommand =
+    process.env.WAYU_PYTHON || path.resolve(__dirname, "../.venv/bin/python");
+  const python = spawnSync(
+    pythonCommand,
+    ["-c", "import soundfile, huggingface_hub, wayu_tts"],
+    { encoding: "utf8" },
+  );
+  const ffmpeg = spawnSync("ffmpeg", ["-version"]);
+  return {
+    node: process.versions.node,
+    python: python.status === 0,
+    pythonCommand,
+    pythonError:
+      python.status === 0
+        ? undefined
+        : python.stderr ||
+          python.error?.message ||
+          "Python dependencies unavailable",
+    ffmpeg: ffmpeg.status === 0,
+    voices: VOICES,
+    model: "downloaded on first synthesis if not already cached",
+  };
+}

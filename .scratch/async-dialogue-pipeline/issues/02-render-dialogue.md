@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Compile and validate YAML scripts.
 
-**Status:** resolved
+**Status:** claimed
 
-## Answer
+## Implementation status
 
-The core generates deterministic speech assets, builds a timed plan only after assets exist, and writes retained WAV/MP3 job output; the provider boundary is ready for Wayu while tests use the deterministic provider.
+Work is in progress; the acceptance criteria below are not all verified.
 
 - [ ] A valid script can generate speech assets, build a typed, timed playback plan after assets are ready, and export a complete MP3 or WAV.
 - [ ] The TypeScript core owns the plan and render; Python exposes Wayu synthesis behind an async provider interface, loading the pinned model once per run.

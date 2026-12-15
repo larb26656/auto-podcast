@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: Submit and inspect background jobs; 04: Reuse clips and regenerate selected speech.
 
-**Status:** resolved
+**Status:** claimed
 
-## Answer
+## Implementation status
 
-Jobs retain snapshots, assets, plans, and output under the shared data directory with atomic JSON persistence; CLI status/list and explicit cache/job cleanup support the retained-storage workflow, while destination publication settings are captured in snapshots.
+Work is in progress; the acceptance criteria below are not all verified.
 
 - [ ] A job retains its own output and optionally publishes it to a requested path; existing destination files are protected unless overwrite is explicitly requested.
 - [ ] A job reports completion only after the requested destination is successfully written; publication errors are visible.

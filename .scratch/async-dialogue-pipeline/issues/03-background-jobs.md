@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: Generate and export a dialogue.
 
-**Status:** resolved
+**Status:** claimed
 
-## Answer
+## Implementation status
 
-Jobs now snapshot before enqueueing, persist in the shared data directory, return immediately, and run through a detached worker. Status/list reload from disk across CLI processes.
+Work is in progress; the acceptance criteria below are not all verified.
 
 - [ ] Invalid scripts fail before enqueueing; a valid submission captures an immutable transcript and export settings, returns a job ID promptly, and runs independently of the submitting CLI.
 - [ ] A local worker starts automatically, processes a persistent SQLite FIFO queue with one active worker and one synthesis clip at a time, and exits after an idle period.
