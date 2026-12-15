@@ -670,3 +670,75 @@ test("CLI compiles mixed speakers and reports invalid provider voices", () => {
 	assert.notEqual(invalid.status, 0);
 	assert.match(invalid.stdout, /unknown voice invalid/);
 });
+
+test("job checks every used provider before cached or new stems", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "readiness-")),
+	);
+	const checked = [],
+		synthesized = [];
+	let ready = true;
+	const definition = (name) => ({
+		cacheIdentity: name,
+		voices: () => [{ id: "voice", name: "Voice" }],
+		readiness: () => {
+			checked.push(name);
+			return { ready: ready || name === "ready", message: `Install ${name}` };
+		},
+		create: () => ({
+			async synthesize(entry) {
+				synthesized.push(entry.id);
+				return new c.DeterministicProvider().synthesize(entry);
+			},
+		}),
+	});
+	const providers = Object.fromEntries(
+		["ready", "first", "second", "unused"].map((name) => [
+			name,
+			definition(name),
+		]),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: ready, voice: voice, speed: 1}\n b: {provider: first, voice: voice, speed: 1}\n c: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}, {type: speech, id: z, speaker: b, text: again}, {type: speech, id: w, speaker: c, text: end}]",
+		{ registry: providers },
+	);
+	const makeJob = (id) => ({
+		id,
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 4 },
+		snapshot,
+		created: Date.now(),
+	});
+	const warm = makeJob("warm");
+	store.add(warm);
+	await c.runJob(store, warm, providers);
+	assert.equal(warm.status, "completed", warm.error?.message);
+	assert.deepEqual(checked, ["ready", "first", "second"]);
+	assert.equal(synthesized.length, 4);
+	checked.length = 0;
+	synthesized.length = 0;
+	fs.rmSync(store.cachePath(snapshot.entries[3], "second"));
+	ready = false;
+	const blocked = makeJob("blocked");
+	store.add(blocked);
+	await c.runJob(store, blocked, providers);
+	assert.equal(blocked.status, "failed");
+	assert.match(blocked.error.message, /first.*Install first/);
+	assert.match(blocked.error.message, /second.*Install second/);
+	assert.deepEqual(checked, ["ready", "first", "second"]);
+	assert.deepEqual(synthesized, []);
+	assert.equal(blocked.assets, undefined);
+	assert.equal(blocked.progress.completed, 0);
+	assert.equal(
+		fs.existsSync(store.cachePath(snapshot.entries[3], "second")),
+		false,
+	);
+	ready = true;
+	checked.length = 0;
+	const retry = makeJob("retry-ready");
+	store.add(retry);
+	await c.runJob(store, retry, providers);
+	assert.equal(retry.status, "completed", retry.error?.message);
+	assert.deepEqual(synthesized, ["w"]);
+});

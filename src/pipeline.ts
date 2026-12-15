@@ -11,6 +11,39 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 	try {
 		j.stage = "generate";
 		j.progress.completed = 0;
+		delete j.progress.current;
+		if (!(p && "synthesize" in p)) {
+			const names = new Set(
+				j.snapshot.entries
+					.filter((entry) => entry.type === "speech")
+					.map((entry) => entry.provider ?? "wayu"),
+			);
+			const failures: string[] = [];
+			for (const name of names) {
+				const definition = Object.hasOwn(providers, name)
+					? providers[name]
+					: undefined;
+				if (!definition) {
+					failures.push(`${name}: unknown provider`);
+					continue;
+				}
+
+				try {
+					const state = definition.readiness();
+					if (!state.ready)
+						failures.push(
+							`${name}: ${state.message || "Provider is not ready; check its dependencies and configuration"}`,
+						);
+				} catch (error) {
+					failures.push(
+						`${name}: readiness check failed: ${error instanceof Error ? error.message : String(error)}`,
+					);
+				}
+			}
+			if (failures.length)
+				throw new Error(`Provider readiness failed: ${failures.join("; ")}`);
+		}
+
 		for (const e of j.snapshot.entries) {
 			if (e.type !== "speech") continue;
 
