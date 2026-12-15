@@ -1,4 +1,4 @@
-import { registry, Registry } from "./registry";
+import type { Registry } from "./registry";
 import crypto from "node:crypto";
 import path from "node:path";
 import { parseDocument, LineCounter } from "yaml";
@@ -39,11 +39,14 @@ export type Diagnostic = {
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
 export function compile(
 	source: string,
-	settings?: Partial<Transcript["export"]> & {
+	settings: Partial<Transcript["export"]> & {
 		file?: string;
-		registry?: Registry;
+		registry: Registry;
 	},
 ): Transcript {
+	if (!settings?.registry)
+		throw new TypeError("A provider registry is required");
+
 	const lc = new LineCounter();
 	const doc = parseDocument(source, { lineCounter: lc }),
 		ds: Diagnostic[] = [];
@@ -88,7 +91,7 @@ export function compile(
 		add("SPEAKERS", "speakers must be non-empty", doc.get("speakers", true));
 
 	const out: any = Object.create(null);
-	const providers = settings?.registry ?? registry();
+	const providers = settings.registry;
 	for (const [n, s] of Object.entries<any>(speakers || {})) {
 		const speakerNode = doc.getIn(["speakers", n], true);
 		const provider = Object.hasOwn(providers, s?.provider)

@@ -183,3 +183,37 @@ test("readiness reflects explicitly configured deterministic provider", () => {
 	});
 	assert.equal(JSON.parse(result.stdout).python, true);
 });
+
+test("CLI reports both command and provider cleanup failures", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-cleanup-"));
+	try {
+		const preload = path.join(dir, "preload.js");
+		fs.writeFileSync(
+			preload,
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+const original = registry.registry;
+registry.registry = (...args) => {
+ const providers = original(...args);
+ providers.wayu.create = () => ({ synthesize() {}, close() { throw new Error("cleanup broke"); } });
+ return providers;
+};`,
+		);
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--require",
+				preload,
+				cli,
+				"compile",
+				path.join(dir, "missing.yml"),
+				"--json",
+			],
+			{ encoding: "utf8" },
+		);
+		assert.equal(result.status, 2);
+		assert.match(result.stdout, /ENOENT/);
+		assert.match(result.stdout, /cleanup broke/);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});

@@ -62,28 +62,41 @@ command("voices", "List voices").action(voices);
 command("readiness", "Check dependencies").action(checkReadiness);
 command("worker", "Process queued jobs").action(worker);
 
-program
-	.parseAsync(process.argv)
-	.catch((error: unknown) => {
-		if (error instanceof CommanderError && error.exitCode === 0) return;
+async function main() {
+	let workError: unknown;
+	try {
+		await program.parseAsync(process.argv);
+	} catch (error) {
+		if (!(error instanceof CommanderError && error.exitCode === 0))
+			workError = error;
+	}
+	let cleanupError: unknown;
+	try {
+		await closeRegistry(providersRegistry);
+	} catch (error) {
+		cleanupError = error;
+	}
+	if (workError || cleanupError) {
+		const e = workError as
+			| { diagnostics?: unknown[]; code?: string; message?: string }
+			| undefined;
+		const diagnostics = e
+			? e.diagnostics || [
+					{
+						code: e.code || "ERROR",
+						message: e.message?.replace(/^error: /, "") || String(workError),
+					},
+				]
+			: [];
+		if (cleanupError)
+			diagnostics.push({ code: "CLEANUP", message: String(cleanupError) });
 
-		const message =
-			error instanceof Error
-				? error.message.replace(/^error: /, "")
-				: String(error);
-		const response = { diagnostics: [{ code: "ERROR", message }] };
 		console.log(
 			process.argv.includes("--json")
-				? JSON.stringify(response)
-				: JSON.stringify(response, null, 2),
+				? JSON.stringify({ diagnostics })
+				: JSON.stringify({ diagnostics }, null, 2),
 		);
 		process.exitCode = 2;
-	})
-	.finally(async () => {
-		try {
-			await closeRegistry(providersRegistry);
-		} catch (error) {
-			console.error(`Provider cleanup failed: ${String(error)}`);
-			process.exitCode = 2;
-		}
-	});
+	}
+}
+void main();

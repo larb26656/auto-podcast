@@ -41,28 +41,5 @@ export async function execute(
 	command: Command,
 	action: (ctx: Context) => unknown,
 ) {
-	try {
-		await action(context(command));
-	} catch (error: unknown) {
-		const e = error as {
-			diagnostics?: unknown;
-			code?: string;
-			message?: string;
-		};
-		const options: CliOptions = {
-			...command.parent?.opts(),
-			...command.opts(),
-		};
-		const response = {
-			diagnostics: e.diagnostics || [
-				{ code: e.code || "ERROR", message: e.message },
-			],
-		};
-		console.log(
-			options.json
-				? JSON.stringify(response)
-				: JSON.stringify(response, null, 2),
-		);
-		process.exitCode = 2;
-	}
+	await action(context(command));
 }

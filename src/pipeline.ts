@@ -1,6 +1,5 @@
-import { registry, Registry } from "./registry";
+import type { Registry } from "./registry";
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { VOICES, MODEL_REVISION } from "./providers/wayu";
@@ -8,30 +7,15 @@ import type { Provider } from "./providers/types";
 import { wav, pcmData } from "./audio/wav";
 import { plan } from "./audio/plan";
 import { Store, Job } from "./store";
-function resolveProviders(j: Job, p?: Provider | Registry): Registry {
-	if (!p) return registry();
-
-	if (!("synthesize" in p) || typeof p.synthesize !== "function")
-		return p as Registry;
-
-	const injected = p as Provider;
-	const identity = injected.cacheIdentity ?? `uncached:${randomUUID()}`;
-	return Object.fromEntries(
-		j.snapshot.entries
-			.filter((entry) => entry.type === "speech")
-			.map((entry) => [
-				entry.provider ?? "wayu",
-				{
-					voices: () => [],
-					cacheIdentity: identity,
-					create: () => injected,
-					readiness: () => injected.readiness?.() ?? { ready: true },
-				},
-			]),
-	);
+function requireRegistry(providers: Registry): void {
+	if (
+		!providers ||
+		("synthesize" in providers && typeof providers.synthesize === "function")
+	)
+		throw new TypeError("A provider registry is required");
 }
-export async function generate(s: Store, j: Job, p?: Provider | Registry) {
-	const providers = resolveProviders(j, p);
+export async function generate(s: Store, j: Job, providers: Registry) {
+	requireRegistry(providers);
 	const instances = new Map<string, Provider>();
 	{
 		j.stage = "generate";
@@ -113,11 +97,8 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 	}
 }
 
-export async function render(
-	s: Store,
-	j: Job,
-	providers: Registry = registry(),
-) {
+export async function render(s: Store, j: Job, providers: Registry) {
+	requireRegistry(providers);
 	const a: Record<string, Buffer> = {};
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
@@ -221,7 +202,8 @@ function filesEqual(first: string, second: string): boolean {
 		return false;
 	}
 }
-export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
+export async function runJob(s: Store, j: Job, providers: Registry) {
+	requireRegistry(providers);
 	if (
 		j.status === "running" &&
 		j.stage === "publish" &&
@@ -242,7 +224,6 @@ export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 	delete j.error;
 	s.update(j);
 	try {
-		const providers = resolveProviders(j, p);
 		await generate(s, j, providers);
 		if (j.status !== "cancelled") {
 			if (j.stage === "generated" && (j as any).generateOnly) {
