@@ -15,6 +15,12 @@ node dist/cli.js readiness --json
 
 The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks provider dependencies and FFmpeg; it does not perform synthesis. Run `npm test` for the ordinary test suite; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
 
+### Linked CLI and agent skill
+
+After the setup above, run `npm link` from the repository root to make `auto-podcast` available on your PATH. This links the checkout into the active npm global prefix; keep the checkout, its built `dist`, Node dependencies, Python adapter, and `.venv` in place. Rebuild after source changes. The linked CLI resolves the adapter and default Python environment relative to the checkout, even when invoked from another directory. `WAYU_PYTHON` can select a different configured interpreter. FFmpeg must be available on PATH to both the CLI and its detached worker. This is a local checkout link, not a standalone installation; removing or moving the checkout breaks it.
+
+The reusable skill is distributed at `skills/generate-podcast/SKILL.md`; linking the CLI does not install it. On the agent host, make the directory discoverable using that host's skill installation mechanism. For Codex, for example, copy or symlink `skills/generate-podcast` into `${CODEX_HOME:-$HOME/.codex}/skills/generate-podcast`, then start a new session so the skill catalogue can load it. Install and configure the CLI and dependencies on the host that will actually execute it; the skill itself does not provide a runtime or transfer files between hosts.
+
 ## Write a dialogue
 
 Save this as `dialogue.yml`:
