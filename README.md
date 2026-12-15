@@ -93,3 +93,31 @@ Cleaning is refused while a worker is active. The provisional `generate dialogue
 ## Licensing
 
 The Wayu model weights are [CC BY-NC 4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge), requiring attribution and prohibiting commercial use. The Wayu inference code is Apache-2.0. The package declares the ISC license in `package.json`; check the applicable licenses before use or distribution.
+
+### Formatting, linting, and Git hooks
+
+Run `npm install` to install the development tools, then run `npm run hooks:install`
+to install Lefthook's Git hooks. Lefthook refuses to overwrite an existing
+`core.hooksPath` by default. If your repository uses a custom hooks directory,
+review and integrate its existing hooks first; `npx lefthook install --force`
+installs into that directory, while `npx lefthook install --reset-hooks-path`
+removes the Git setting and uses the default hooks directory. Do not reset it
+without understanding why it was configured.
+
+Use `npm run format` to format maintained JavaScript, TypeScript, and JSON;
+`npm run format:check` checks formatting without changes, `npm run lint` runs
+Biome's linter, and `npm run typecheck` checks TypeScript. Generated files,
+lockfiles, `dist`, and dependencies are excluded. The pre-commit hook checks
+the staged contents of relevant files for formatting and lint errors. It does
+not rewrite or stage files; fix problems in your working tree and stage your
+changes yourself. Unstaged edits do not affect what the hook checks.
+
+ESLint checks for a blank line after type aliases and interfaces, including
+exported declarations, and after an `if`/`else` before the next statement.
+The `else` remains attached to its `if`. `npm run lint:padding` checks these
+rules and `npm run lint:padding:fix` applies their whitespace fixes. The
+Stylistic rule classifies `export type` and `export interface` as exports, so a
+small companion rule covers those declarations without requiring padding after
+all exports. It requires padding before an immediately following comment too;
+no padding is required at the end of a file. TypeScript 6 is used because the
+ESLint TypeScript parser's supported peer range does not yet include 7.
