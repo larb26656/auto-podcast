@@ -816,6 +816,76 @@ test("job checks every used provider before cached or new stems", async () => {
 	assert.deepEqual(synthesized, ["w"]);
 });
 
+test("render rejects a cached asset from a different synthesis identity", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "old-identity-")),
+	);
+	const providers = asTestRegistry({
+		cacheIdentity: "new-revision",
+		async synthesize() {
+			return c.wav(Buffer.from([1, 0]));
+		},
+	});
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+		{ registry: testRegistry() },
+	);
+	const entry = snapshot.entries[0];
+	store.put(entry, c.wav(Buffer.from([2, 0])));
+	const job = {
+		id: "old-identity",
+		status: "running",
+		stage: "generated",
+		progress: { completed: 1, total: 1 },
+		snapshot,
+		created: Date.now(),
+		assets: { x: store.cachePath(entry) },
+	};
+	store.add(job);
+	await assert.rejects(c.render(store, job, providers), /does not match/);
+});
+
+test("preflight reports unknown and unready providers together without publishing assets", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "unknown-ready-")),
+	);
+	let calls = 0;
+	const providers = {
+		wayu: {
+			voices: () => [],
+			cacheIdentity: "v1",
+			readiness: () => ({ ready: false, message: "install model" }),
+			create: () => ({
+				async synthesize() {
+					calls++;
+					return c.wav(Buffer.from([1, 0]));
+				},
+			}),
+		},
+	};
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: a, text: world}]",
+		{ registry: testRegistry() },
+	);
+	delete snapshot.entries[0].provider;
+	snapshot.entries[1].provider = "missing";
+	const job = {
+		id: "blocked",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 2 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, providers);
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /wayu: install model/);
+	assert.match(job.error.message, /missing: unknown provider/);
+	assert.equal(calls, 0);
+	assert.equal(job.assets, undefined);
+});
+
 test("all instantiated providers close when one close fails", async () => {
 	const store = new c.Store(
 		fs.mkdtempSync(path.join(os.tmpdir(), "close-all-")),
