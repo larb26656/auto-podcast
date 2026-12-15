@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked as local Markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Issues are tracked as GitHub issues in `larb26656/auto-podcast`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
