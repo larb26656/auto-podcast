@@ -109,9 +109,9 @@ export async function render(s: Store, j: Job, providers: Registry) {
 		if (path.isAbsolute(asset)) {
 			const def = providers[entry.provider ?? "wayu"];
 			if (
+				!def ||
 				path.basename(asset) !==
-					path.basename(s.cachePath(entry, def?.cacheIdentity)) &&
-				path.basename(asset) !== path.basename(s.cachePath(entry))
+					path.basename(s.cachePath(entry, def.cacheIdentity))
 			)
 				throw new Error(`Asset for ${entry.id} does not match the snapshot`);
 
