@@ -45,29 +45,11 @@ Set `WAYU_SMOKE=1` when running `npm test` to include real model synthesis and t
 
 Use `npm run cli -- <command> [options]` to build and run the CLI, passing arguments after `--`; for example, `npm run cli -- readiness --json`. Paths passed to the CLI resolve from the current working directory, so use absolute paths for files outside the repository when running this script. Alternatively, run `npm run build` and then `node dist/cli.js <command> [options]`. Rebuild after source changes before using the linked command.
 
-### Formatting, linting, and Git hooks
+### Git hooks
 
-Run `npm run hooks:install` to install Lefthook's Git hooks. Lefthook refuses to overwrite an existing
-`core.hooksPath` by default. If your repository uses a custom hooks directory,
-review and integrate its existing hooks first; `npx lefthook install --force`
-installs into that directory, while `npx lefthook install --reset-hooks-path`
-removes the Git setting and uses the default hooks directory. Do not reset it
-without understanding why it was configured.
+Run `npm run hooks:install` to install the pre-commit hook, which checks staged files for formatting and lint errors. Fix errors and stage the changes before committing. If Git has a custom `core.hooksPath`, review your existing hooks before installing.
 
-Generated files, lockfiles, `dist`, and dependencies are excluded from formatting and linting. The pre-commit hook checks
-the staged contents of relevant files for formatting and lint errors. It does
-not rewrite or stage files; fix problems in your working tree and stage your
-changes yourself. Unstaged edits do not affect what the hook checks.
-
-ESLint checks for a blank line after type aliases and interfaces, including
-exported declarations, and after an `if`/`else` before the next statement.
-The `else` remains attached to its `if`. `npm run lint:padding` checks these
-rules and `npm run lint:padding:fix` applies their whitespace fixes. The
-Stylistic rule classifies `export type` and `export interface` as exports, so a
-small companion rule covers those declarations without requiring padding after
-all exports. It requires padding before an immediately following comment too;
-no padding is required at the end of a file. TypeScript 6 is used because the
-ESLint TypeScript parser's supported peer range does not yet include 7.
+Run `npm run lint:padding:fix` to apply available ESLint whitespace fixes.
 
 ## Write a dialogue
 
