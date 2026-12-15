@@ -4,7 +4,8 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { Speech, Transcript } from "./compiler";
-import { key, pcmData } from "./provider";
+import { key } from "./audio/cache";
+import { pcmData } from "./audio/wav";
 function root() {
 	return process.env.WAYU_DATA_DIR || path.join(os.homedir(), ".wayu-dialogue");
 }
@@ -99,11 +100,11 @@ export class Store {
 			)
 			.run(id);
 	}
-	cachePath(c: Speech) {
-		return path.join(this.dir, "cache", key(c) + ".wav");
+	cachePath(c: Speech, identity?: string) {
+		return path.join(this.dir, "cache", key(c, identity) + ".wav");
 	}
-	cache(c: Speech) {
-		const f = this.cachePath(c);
+	cache(c: Speech, identity?: string) {
+		const f = this.cachePath(c, identity);
 		if (!fs.existsSync(f)) return undefined;
 
 		const audio = fs.readFileSync(f);
@@ -114,9 +115,9 @@ export class Store {
 			return undefined;
 		}
 	}
-	put(c: Speech, b: Buffer) {
+	put(c: Speech, b: Buffer, identity?: string) {
 		pcmData(b);
-		const f = this.cachePath(c);
+		const f = this.cachePath(c, identity);
 		const tmp = f + "." + crypto.randomUUID() + ".tmp";
 		fs.writeFileSync(tmp, b);
 		fs.renameSync(tmp, f);

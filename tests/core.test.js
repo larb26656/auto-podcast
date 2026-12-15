@@ -49,10 +49,14 @@ test("cache reuse, plan and deterministic output", async () => {
 	s.add(j);
 	await c.runJob(s, j, new c.DeterministicProvider());
 	assert.equal(j.status, "completed");
-	const b = s.cache(t.entries[0]);
+	const b = s.cache(t.entries[0], "deterministic-provider-v1");
 	assert.ok(b);
 	const old = fs.statSync(
-		path.join(dir, "cache", c.key(t.entries[0]) + ".wav"),
+		path.join(
+			dir,
+			"cache",
+			c.key(t.entries[0], "deterministic-provider-v1") + ".wav",
+		),
 	).mtimeMs;
 	await c.runJob(
 		s,
@@ -65,7 +69,13 @@ test("cache reuse, plan and deterministic output", async () => {
 		new c.DeterministicProvider(),
 	);
 	assert.equal(
-		fs.statSync(path.join(dir, "cache", c.key(t.entries[0]) + ".wav")).mtimeMs,
+		fs.statSync(
+			path.join(
+				dir,
+				"cache",
+				c.key(t.entries[0], "deterministic-provider-v1") + ".wav",
+			),
+		).mtimeMs,
 		old,
 	);
 });
@@ -163,6 +173,7 @@ test("cancellation during synthesis retains the completed clip and skips the nex
 	let calls = 0;
 	const fake = new c.DeterministicProvider();
 	await c.runJob(store, job, {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			calls++;
 			store.cancel(job.id);
@@ -171,8 +182,11 @@ test("cancellation during synthesis retains the completed clip and skips the nex
 	});
 	assert.equal(calls, 1);
 	assert.equal(store.get(job.id).status, "cancelled");
-	assert.ok(store.cache(snapshot.entries[0]));
-	assert.equal(store.cache(snapshot.entries[1]), undefined);
+	assert.ok(store.cache(snapshot.entries[0], "deterministic-provider-v1"));
+	assert.equal(
+		store.cache(snapshot.entries[1], "deterministic-provider-v1"),
+		undefined,
+	);
 });
 
 test("real Wayu provider and pinned catalogue", {
@@ -280,6 +294,7 @@ test("worker restart recovers a running job and reuses completed cache", async (
 	store.put(
 		snapshot.entries[0],
 		await provider.synthesize(snapshot.entries[0]),
+		"deterministic-provider-v1",
 	);
 	const job = {
 		id: "recovery",
@@ -292,6 +307,7 @@ test("worker restart recovers a running job and reuses completed cache", async (
 	store.add(job);
 	let calls = 0;
 	await c.runJob(store, store.get(job.id), {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			calls++;
 			return provider.synthesize(clip);
@@ -438,6 +454,7 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 	const first = make("failed");
 	store.add(first);
 	await c.runJob(store, first, {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			if (clip.id === "y") throw Error("failed clip");
 
@@ -446,12 +463,16 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 	});
 	assert.equal(first.status, "failed");
 	assert.equal(first.error.clip, "y");
-	assert.ok(store.cache(snapshot.entries[0]));
-	assert.equal(store.cache(snapshot.entries[1]), undefined);
+	assert.ok(store.cache(snapshot.entries[0], "deterministic-provider-v1"));
+	assert.equal(
+		store.cache(snapshot.entries[1], "deterministic-provider-v1"),
+		undefined,
+	);
 	const retry = make("retry");
 	store.add(retry);
 	let calls = [];
 	await c.runJob(store, retry, {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			calls.push(clip.id);
 			return fake.synthesize(clip);
@@ -493,4 +514,443 @@ test("recovery recognizes an output published before the worker stopped", async 
 	await c.runJob(store, job, new c.DeterministicProvider());
 	assert.equal(store.get(job.id).status, "completed");
 	assert.equal(fs.readFileSync(destination, "utf8"), "already published");
+});
+
+test("mixed-provider dialogue routes and renders each speaker", async () => {
+	const source =
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\n b: {provider: deterministic-test, voice: test, speed: 1.5}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]";
+	const previous = process.env.WAYU_TEST_PROVIDER;
+	process.env.WAYU_TEST_PROVIDER = "1";
+	try {
+		const snapshot = c.compile(source);
+		assert.deepEqual(
+			snapshot.entries.map((e) => e.provider),
+			["wayu", "deterministic-test"],
+		);
+		const store = new c.Store(fs.mkdtempSync(path.join(os.tmpdir(), "mixed-")));
+		const job = {
+			id: "mixed",
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 2 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job);
+		assert.equal(job.status, "completed", job.error?.message);
+		assert.equal(fs.readFileSync(job.output).toString("ascii", 0, 4), "RIFF");
+	} finally {
+		if (previous === undefined) delete process.env.WAYU_TEST_PROVIDER;
+		else process.env.WAYU_TEST_PROVIDER = previous;
+	}
+});
+
+test("registry versions isolate caches and resources close after jobs", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "registry-"));
+	const store = new c.Store(dir);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	let calls = 0,
+		closed = 0;
+	const definition = (version) => ({
+		cacheIdentity: version,
+		voices: () => [{ id: "f_young_clear", name: "Clear" }],
+		readiness: () => ({ ready: true }),
+		create: () => ({
+			async synthesize(clip) {
+				calls++;
+				return new c.DeterministicProvider().synthesize(clip);
+			},
+			close() {
+				closed++;
+			},
+		}),
+	});
+	for (const [id, version] of [
+		["one", "v1"],
+		["two", "v1"],
+		["three", "v2"],
+	]) {
+		const job = {
+			id,
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 1 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job, { wayu: definition(version) });
+		assert.equal(job.status, "completed", job.error?.message);
+	}
+	assert.equal(calls, 2);
+	assert.equal(closed, 2);
+});
+
+test("provider catalogue errors retain source diagnostics", () => {
+	const source =
+		"version: 1\nspeakers:\n a: {provider: custom, voice: nope, speed: 1}\nscript: [{type: silence, id: gap, durationMs: 1}]";
+	const definition = {
+		cacheIdentity: "v1",
+		voices: () => [{ id: "valid", name: "Valid" }],
+		readiness: () => ({ ready: true }),
+		create: () => new c.DeterministicProvider(),
+	};
+	assert.throws(
+		() =>
+			c.compile(source, {
+				file: "dialogue.yml",
+				registry: { custom: definition },
+			}),
+		(e) =>
+			e.diagnostics.some(
+				(d) => d.code === "VOICE" && d.line === 3 && d.file === "dialogue.yml",
+			),
+	);
+	assert.throws(
+		() =>
+			c.compile(source, {
+				registry: {
+					custom: {
+						...definition,
+						voices: () => {
+							throw Error("offline");
+						},
+					},
+				},
+			}),
+		(e) =>
+			e.diagnostics.some(
+				(d) => d.code === "VOICE_LIST" && /offline/.test(d.message),
+			),
+	);
+	assert.throws(
+		() => c.compile(source, { registry: {} }),
+		(e) => e.diagnostics.some((d) => d.code === "PROVIDER"),
+	);
+});
+
+test("registry provider closes after synthesis fails", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "provider-fail-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	let closed = false;
+	const definition = {
+		cacheIdentity: "failure-v1",
+		voices: () => [],
+		readiness: () => ({ ready: true }),
+		create: () => ({
+			async synthesize() {
+				throw Error("unavailable");
+			},
+			close() {
+				closed = true;
+			},
+		}),
+	};
+	const job = {
+		id: "failure",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, { wayu: definition });
+	assert.equal(job.status, "failed");
+	assert.equal(closed, true);
+});
+
+test("CLI compiles mixed speakers and reports invalid provider voices", () => {
+	const { spawnSync } = require("node:child_process");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "provider-cli-"));
+	const file = path.join(dir, "dialogue.yml");
+	const source =
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\n b: {provider: deterministic-test, voice: test, speed: 1.5}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]";
+	const run = () =>
+		spawnSync(
+			process.execPath,
+			[path.resolve(__dirname, "../dist/cli.js"), "compile", file, "--json"],
+			{ encoding: "utf8", env: { ...process.env, WAYU_TEST_PROVIDER: "1" } },
+		);
+	fs.writeFileSync(file, source);
+	const result = run();
+	assert.equal(result.status, 0, result.stdout);
+	assert.deepEqual(
+		JSON.parse(result.stdout).entries.map((e) => e.provider),
+		["wayu", "deterministic-test"],
+	);
+	fs.writeFileSync(file, source.replace("voice: test", "voice: invalid"));
+	const invalid = run();
+	assert.notEqual(invalid.status, 0);
+	assert.match(invalid.stdout, /unknown voice invalid/);
+});
+
+test("job checks every used provider before cached or new stems", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "readiness-")),
+	);
+	const checked = [],
+		synthesized = [];
+	let ready = true;
+	const definition = (name) => ({
+		cacheIdentity: name,
+		voices: () => [{ id: "voice", name: "Voice" }],
+		readiness: () => {
+			checked.push(name);
+			return { ready: ready || name === "ready", message: `Install ${name}` };
+		},
+		create: () => ({
+			async synthesize(entry) {
+				synthesized.push(entry.id);
+				return new c.DeterministicProvider().synthesize(entry);
+			},
+		}),
+	});
+	const providers = Object.fromEntries(
+		["ready", "first", "second", "unused"].map((name) => [
+			name,
+			definition(name),
+		]),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: ready, voice: voice, speed: 1}\n b: {provider: first, voice: voice, speed: 1}\n c: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}, {type: speech, id: z, speaker: b, text: again}, {type: speech, id: w, speaker: c, text: end}]",
+		{ registry: providers },
+	);
+	const makeJob = (id) => ({
+		id,
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 4 },
+		snapshot,
+		created: Date.now(),
+	});
+	const warm = makeJob("warm");
+	store.add(warm);
+	await c.runJob(store, warm, providers);
+	assert.equal(warm.status, "completed", warm.error?.message);
+	assert.deepEqual(checked, ["ready", "first", "second"]);
+	assert.equal(synthesized.length, 4);
+	checked.length = 0;
+	synthesized.length = 0;
+	fs.rmSync(store.cachePath(snapshot.entries[3], "second"));
+	ready = false;
+	const blocked = makeJob("blocked");
+	store.add(blocked);
+	await c.runJob(store, blocked, providers);
+	assert.equal(blocked.status, "failed");
+	assert.match(blocked.error.message, /first.*Install first/);
+	assert.match(blocked.error.message, /second.*Install second/);
+	assert.deepEqual(checked, ["ready", "first", "second"]);
+	assert.deepEqual(synthesized, []);
+	assert.equal(blocked.assets, undefined);
+	assert.equal(blocked.progress.completed, 0);
+	assert.equal(
+		fs.existsSync(store.cachePath(snapshot.entries[3], "second")),
+		false,
+	);
+	ready = true;
+	checked.length = 0;
+	const retry = makeJob("retry-ready");
+	store.add(retry);
+	await c.runJob(store, retry, providers);
+	assert.equal(retry.status, "completed", retry.error?.message);
+	assert.deepEqual(synthesized, ["w"]);
+});
+
+test("all instantiated providers close when one close fails", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "close-all-")),
+	);
+	const closed = [];
+	const providers = Object.fromEntries(
+		["first", "second"].map((name) => [
+			name,
+			{
+				cacheIdentity: name,
+				voices: () => [{ id: "voice", name: "Voice" }],
+				readiness: () => ({ ready: true }),
+				create: () => ({
+					async synthesize(entry) {
+						return new c.DeterministicProvider().synthesize(entry);
+					},
+					close() {
+						closed.push(name);
+						if (name === "first") throw Error("close failed");
+					},
+				}),
+			},
+		]),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]",
+		{ registry: providers },
+	);
+	const job = {
+		id: "close",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 2 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, providers);
+	assert.deepEqual(closed, ["first", "second"]);
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /close failed/);
+});
+
+test("mixed providers route distinct audio and close on cancellation", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "mixed-cancel-")),
+	);
+	const closed = [],
+		calls = [];
+	const providers = Object.fromEntries(
+		["first", "second"].map((name, i) => [
+			name,
+			{
+				cacheIdentity: name,
+				voices: () => [{ id: "voice", name: "Voice" }],
+				readiness: () => ({ ready: true }),
+				create: () => ({
+					async synthesize(entry) {
+						calls.push([name, entry.id]);
+						if (entry.id === "y") store.cancel("mixed");
+
+						return c.wav(Buffer.from([i + 1, 0]));
+					},
+					close() {
+						closed.push(name);
+					},
+				}),
+			},
+		]),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: same}, {type: speech, id: y, speaker: b, text: same}, {type: speech, id: z, speaker: a, text: skipped}]",
+		{ registry: providers },
+	);
+	const job = {
+		id: "mixed",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 3 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, providers);
+	assert.equal(job.status, "cancelled");
+	assert.deepEqual(calls, [
+		["first", "x"],
+		["second", "y"],
+	]);
+	assert.deepEqual(closed, ["first", "second"]);
+	assert.deepEqual(
+		c.pcmData(fs.readFileSync(job.assets.x)),
+		Buffer.from([1, 0]),
+	);
+	assert.deepEqual(
+		c.pcmData(fs.readFileSync(job.assets.y)),
+		Buffer.from([2, 0]),
+	);
+	assert.equal(job.assets.z, undefined);
+});
+
+test("injected provider readiness blocks cached and new synthesis", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "injected-ready-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	let calls = 0;
+	const provider = {
+		cacheIdentity: "injected-v1",
+		readiness: () => ({ ready: false, message: "missing dependency" }),
+		async synthesize() {
+			calls++;
+			return c.wav(Buffer.from([1, 0]));
+		},
+	};
+	const job = {
+		id: "blocked-injected",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, provider);
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /missing dependency/);
+	assert.equal(calls, 0);
+});
+
+test("identity-less injected providers never reuse another provider's audio", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "injected-cache-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	for (const value of [1, 2]) {
+		const job = {
+			id: `injected-${value}`,
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 1 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job, {
+			async synthesize() {
+				return c.wav(Buffer.from([value, 0]));
+			},
+		});
+		assert.equal(job.status, "completed", job.error?.message);
+		assert.deepEqual(
+			c.pcmData(fs.readFileSync(job.output)),
+			Buffer.from([value, 0]),
+		);
+	}
+});
+
+test("synthesis error remains visible when cleanup also fails", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "cleanup-error-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	const job = {
+		id: "both-errors",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, {
+		async synthesize() {
+			throw Error("synthesis failed");
+		},
+		close() {
+			throw Error("cleanup failed");
+		},
+	});
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /synthesis failed/);
+	assert.match(job.error.message, /cleanup failed/);
 });

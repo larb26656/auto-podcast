@@ -1,22 +1,8 @@
+import { registry, Registry } from "./registry";
 import crypto from "node:crypto";
 import path from "node:path";
 import { parseDocument, LineCounter } from "yaml";
-export const VOICES = [
-	"f_elderly_low",
-	"f_elderly_soft",
-	"f_mid_clear",
-	"f_mid_warm",
-	"f_teen_bright",
-	"f_young_bright",
-	"f_young_clear",
-	"f_young_warm",
-	"m_elderly_deep",
-	"m_mid_warm",
-	"m_teen_bright",
-	"m_young_clear",
-];
-export const MODEL_REVISION = "8196688df56a8d08ccfa186505343adff412ab6b";
-export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
+export { VOICES, MODEL_REVISION, PROVIDER_REVISION } from "./providers/wayu";
 export type Format = "wav" | "mp3";
 
 export type Speech = {
@@ -53,7 +39,10 @@ export type Diagnostic = {
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
 export function compile(
 	source: string,
-	settings?: Partial<Transcript["export"]> & { file?: string },
+	settings?: Partial<Transcript["export"]> & {
+		file?: string;
+		registry?: Registry;
+	},
 ): Transcript {
 	const lc = new LineCounter();
 	const doc = parseDocument(source, { lineCounter: lc }),
@@ -99,13 +88,25 @@ export function compile(
 		add("SPEAKERS", "speakers must be non-empty", doc.get("speakers", true));
 
 	const out: any = Object.create(null);
+	const providers = settings?.registry ?? registry();
 	for (const [n, s] of Object.entries<any>(speakers || {})) {
 		const speakerNode = doc.getIn(["speakers", n], true);
-		if (s?.provider !== "wayu")
-			add("PROVIDER", `unknown provider for ${n}`, speakerNode);
-
-		if (!VOICES.includes(s?.voice))
-			add("VOICE", `unknown voice ${s?.voice}`, speakerNode);
+		const provider = Object.hasOwn(providers, s?.provider)
+			? providers[s.provider]
+			: undefined;
+		if (!provider) add("PROVIDER", `unknown provider for ${n}`, speakerNode);
+		else {
+			try {
+				if (!provider.voices().some((v) => v.id === s?.voice))
+					add("VOICE", `unknown voice ${s?.voice}`, speakerNode);
+			} catch (error: any) {
+				add(
+					"VOICE_LIST",
+					`voice list unavailable for ${s.provider}: ${error.message}`,
+					speakerNode,
+				);
+			}
+		}
 
 		if (
 			typeof s?.speed !== "number" ||
@@ -161,7 +162,7 @@ export function compile(
 				voice: out[c.speaker]?.voice,
 				speed: out[c.speaker]?.speed,
 				seed: s,
-				provider: "wayu",
+				provider: out[c.speaker]?.provider,
 			});
 		} else if (c?.type === "silence") {
 			if (!int(c.durationMs) || c.durationMs < 0 || c.durationMs > 600000)

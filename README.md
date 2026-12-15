@@ -49,7 +49,7 @@ export:
   overwrite: false
 ```
 
-List the available voice IDs with `node dist/cli.js voices --json`. Each speaker requires `provider: wayu`, a listed voice, and a numeric speed from 0.5 to 2 inclusive; 1 is normal speed. Each entry needs a unique non-empty ID. Speech references a speaker and non-empty text; silence uses an integer `durationMs` from 0 to 600000. The optional integer top-level seed defaults to 0; a speech entry can override its derived seed with its own integer `seed`. Seeds reduce variation but do not guarantee identical audio across environments.
+List production providers with `node dist/cli.js providers --json` and inspect their voice IDs and names with `node dist/cli.js providers wayu --json`. The existing `node dist/cli.js voices --json` command lists Wayu voice IDs. Each speaker requires `provider: wayu`, a listed voice, and a numeric speed from 0.5 to 2 inclusive; 1 is normal speed. Each entry needs a unique non-empty ID. Speech references a speaker and non-empty text; silence uses an integer `durationMs` from 0 to 600000. The optional integer top-level seed defaults to 0; a speech entry can override its derived seed with its own integer `seed`. Seeds reduce variation but do not guarantee identical audio across environments.
 
 The export block is optional: format defaults to `wav`, and without a destination the file remains in the job directory. Relative destination paths resolve against the current working directory. CLI `--format` and `--output` override the YAML settings; `--overwrite` permits replacing an existing destination.
 

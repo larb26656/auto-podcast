@@ -4,7 +4,7 @@ import { submit, generate, status, list, cancel } from "./commands/jobs";
 import { worker } from "./commands/worker";
 import { compileFile, renderFile } from "./commands/dialogue";
 import { cache, clean } from "./commands/storage";
-import { voices, checkReadiness } from "./commands/environment";
+import { voices, checkReadiness, providers } from "./commands/environment";
 
 const program = new Command();
 program
@@ -48,6 +48,11 @@ command("clean", "Clean cached clips or jobs")
 	.option("--cache", "remove cached clips")
 	.option("--jobs", "remove jobs")
 	.action(clean);
+command(
+	"providers",
+	"List providers or show provider details",
+	"[provider]",
+).action(providers);
 command("voices", "List voices").action(voices);
 command("readiness", "Check dependencies").action(checkReadiness);
 command("worker", "Process queued jobs").action(worker);

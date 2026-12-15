@@ -1,14 +1,75 @@
+import { registry, Registry } from "./registry";
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { VOICES, MODEL_REVISION } from "./compiler";
-import { Provider, WayuProvider, wav, plan, pcmData } from "./provider";
+import { VOICES, MODEL_REVISION } from "./providers/wayu";
+import type { Provider } from "./providers/types";
+import { wav, pcmData } from "./audio/wav";
+import { plan } from "./audio/plan";
 import { Store, Job } from "./store";
-export async function generate(s: Store, j: Job, p?: Provider) {
-	const provider = p ?? new WayuProvider();
+function resolveProviders(j: Job, p?: Provider | Registry): Registry {
+	if (!p) return registry();
+
+	if (!("synthesize" in p) || typeof p.synthesize !== "function")
+		return p as Registry;
+
+	const injected = p as Provider;
+	const identity = injected.cacheIdentity ?? `uncached:${randomUUID()}`;
+	return Object.fromEntries(
+		j.snapshot.entries
+			.filter((entry) => entry.type === "speech")
+			.map((entry) => [
+				entry.provider ?? "wayu",
+				{
+					voices: () => [],
+					cacheIdentity: identity,
+					create: () => injected,
+					readiness: () => injected.readiness?.() ?? { ready: true },
+				},
+			]),
+	);
+}
+export async function generate(s: Store, j: Job, p?: Provider | Registry) {
+	const providers = resolveProviders(j, p);
+	const instances = new Map<string, Provider>();
+	let primaryError: { value: unknown } | undefined;
 	try {
 		j.stage = "generate";
 		j.progress.completed = 0;
+		delete j.progress.current;
+		{
+			const names = new Set(
+				j.snapshot.entries
+					.filter((entry) => entry.type === "speech")
+					.map((entry) => entry.provider ?? "wayu"),
+			);
+			const failures: string[] = [];
+			for (const name of names) {
+				const definition = Object.hasOwn(providers, name)
+					? providers[name]
+					: undefined;
+				if (!definition) {
+					failures.push(`${name}: unknown provider`);
+					continue;
+				}
+
+				try {
+					const state = definition.readiness();
+					if (!state.ready)
+						failures.push(
+							`${name}: ${state.message || "Provider is not ready; check its dependencies and configuration"}`,
+						);
+				} catch (error) {
+					failures.push(
+						`${name}: readiness check failed: ${error instanceof Error ? error.message : String(error)}`,
+					);
+				}
+			}
+			if (failures.length)
+				throw new Error(`Provider readiness failed: ${failures.join("; ")}`);
+		}
+
 		for (const e of j.snapshot.entries) {
 			if (e.type !== "speech") continue;
 
@@ -20,14 +81,27 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 
 			j.progress.current = e.id;
 			s.update(j);
-			let b: Buffer | undefined = s.cache(e);
+			const name = e.provider ?? "wayu";
+			const definition = Object.hasOwn(providers, name)
+				? providers[name]
+				: undefined;
+			if (!definition) throw new Error(`unknown provider ${name}`);
+
+			const identity = definition.cacheIdentity;
+			let b: Buffer | undefined = s.cache(e, identity);
 			if (!b) {
+				let provider = instances.get(name);
+				if (!provider) {
+					provider = definition.create();
+					instances.set(name, provider);
+				}
+
 				b = await provider.synthesize(e);
-				s.put(e, b);
+				s.put(e, b, identity);
 			}
 
 			j.assets ??= {};
-			j.assets[e.id] = s.cachePath(e);
+			j.assets[e.id] = s.cachePath(e, identity);
 			j.progress.completed++;
 			s.update(j);
 		}
@@ -37,11 +111,39 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 		j.stage = "generated";
 		s.update(j);
 		return j;
+	} catch (error) {
+		primaryError = { value: error };
+		throw error;
 	} finally {
-		if (!p && provider instanceof WayuProvider) provider.close();
+		await closeProviders(instances.values(), primaryError);
 	}
 }
-export async function render(s: Store, j: Job) {
+async function closeProviders(
+	providers: Iterable<Provider>,
+	primaryError?: { value: unknown },
+) {
+	const results = await Promise.allSettled(
+		[...new Set(providers)].map(async (provider) => provider.close?.()),
+	);
+	const failures = results.filter((result) => result.status === "rejected");
+	if (failures.length && primaryError)
+		throw new AggregateError(
+			[primaryError.value, ...failures.map((failure) => failure.reason)],
+			`${String(primaryError.value)}; Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
+		);
+
+	if (failures.length)
+		throw new AggregateError(
+			failures.map((failure) => failure.reason),
+			`Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
+		);
+}
+
+export async function render(
+	s: Store,
+	j: Job,
+	providers: Registry = registry(),
+) {
 	const a: Record<string, Buffer> = {};
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
@@ -50,7 +152,12 @@ export async function render(s: Store, j: Job) {
 		if (!asset) continue;
 
 		if (path.isAbsolute(asset)) {
-			if (path.basename(asset) !== path.basename(s.cachePath(entry)))
+			const def = providers[entry.provider ?? "wayu"];
+			if (
+				path.basename(asset) !==
+					path.basename(s.cachePath(entry, def?.cacheIdentity)) &&
+				path.basename(asset) !== path.basename(s.cachePath(entry))
+			)
 				throw new Error(`Asset for ${entry.id} does not match the snapshot`);
 
 			a[entry.id] = fs.readFileSync(asset);
@@ -140,7 +247,7 @@ function filesEqual(first: string, second: string): boolean {
 		return false;
 	}
 }
-export async function runJob(s: Store, j: Job, p?: Provider) {
+export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 	if (
 		j.status === "running" &&
 		j.stage === "publish" &&
@@ -161,12 +268,13 @@ export async function runJob(s: Store, j: Job, p?: Provider) {
 	delete j.error;
 	s.update(j);
 	try {
-		await generate(s, j, p);
+		const providers = resolveProviders(j, p);
+		await generate(s, j, providers);
 		if (j.status !== "cancelled") {
 			if (j.stage === "generated" && (j as any).generateOnly) {
 				j.status = "completed";
 				s.update(j);
-			} else await render(s, j);
+			} else await render(s, j, providers);
 		}
 	} catch (e: any) {
 		j.status = "failed";

@@ -95,3 +95,79 @@ test("command handlers preserve diagnostic errors and clean options", () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("providers lists production providers in JSON", () => {
+	const result = spawnSync(process.execPath, [cli, "providers", "--json"], {
+		encoding: "utf8",
+		env: { ...process.env, WAYU_TEST_PROVIDER: "1" },
+	});
+	assert.equal(result.status, 0, result.stdout);
+	assert.deepEqual(JSON.parse(result.stdout).providers, ["wayu"]);
+});
+
+test("provider details include Wayu voice IDs and names", () => {
+	const result = spawnSync(
+		process.execPath,
+		[cli, "providers", "wayu", "--json"],
+		{
+			encoding: "utf8",
+		},
+	);
+	assert.equal(result.status, 0, result.stdout);
+	const details = JSON.parse(result.stdout);
+	assert.equal(details.provider, "wayu");
+	assert.deepEqual(
+		details.voices.find((voice) => voice.id === "f_young_clear"),
+		{
+			id: "f_young_clear",
+			name: "f young clear",
+		},
+	);
+});
+
+test("unknown providers return clear JSON diagnostics", () => {
+	for (const name of ["missing", "deterministic-test", "toString"]) {
+		const result = spawnSync(
+			process.execPath,
+			[cli, "--json", "providers", name],
+			{
+				encoding: "utf8",
+				env: { ...process.env, WAYU_TEST_PROVIDER: "1" },
+			},
+		);
+		assert.equal(result.status, 2, result.stdout);
+		assert.match(
+			JSON.parse(result.stdout).diagnostics[0].message,
+			/unknown provider/i,
+		);
+	}
+});
+
+test("unavailable voice catalogues return clear JSON diagnostics", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-catalogue-"));
+	try {
+		const preload = path.join(dir, "preload.js");
+		fs.writeFileSync(
+			preload,
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+const original = registry.registry;
+registry.registry = (...args) => {
+  const providers = original(...args);
+  providers.wayu.voices = () => { throw new Error("catalogue offline"); };
+  return providers;
+};`,
+		);
+		const result = spawnSync(
+			process.execPath,
+			["--require", preload, cli, "providers", "wayu", "--json"],
+			{ encoding: "utf8" },
+		);
+		assert.equal(result.status, 2, result.stdout);
+		assert.match(
+			JSON.parse(result.stdout).diagnostics[0].message,
+			/voice catalogue.*wayu.*catalogue offline/i,
+		);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
