@@ -75,7 +75,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			if (!b) {
 				let provider = instances.get(name);
 				if (!provider) {
-					provider = definition.create();
+					provider = definition.instance ?? definition.create();
 					instances.set(name, provider);
 				}
 

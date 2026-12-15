@@ -1,4 +1,4 @@
-import type { Registry } from "./registry";
+import type { Registry, Voice } from "./registry";
 import crypto from "node:crypto";
 import path from "node:path";
 import { parseDocument, LineCounter } from "yaml";
@@ -37,15 +37,51 @@ export type Diagnostic = {
 };
 
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
+export type Catalogues = Record<
+	string,
+	{ voices: Voice[] } | { error: string }
+>;
+
+/** Collect only catalogues referenced by speakers. */
+export function collectCatalogues(
+	source: string,
+	providers: Registry,
+): Catalogues {
+	const result: Catalogues = Object.create(null);
+	const parsed: any = parseDocument(source).toJS();
+	for (const speaker of Object.values<any>(parsed?.speakers || {})) {
+		const name = speaker?.provider;
+		if (
+			typeof name !== "string" ||
+			Object.hasOwn(result, name) ||
+			!Object.hasOwn(providers, name)
+		)
+			continue;
+
+		try {
+			result[name] = { voices: providers[name].voices() };
+		} catch (error) {
+			result[name] = {
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+	}
+	return result;
+}
+
 export function compile(
 	source: string,
 	settings: Partial<Transcript["export"]> & {
 		file?: string;
-		registry: Registry;
+		registry?: Registry;
+		catalogues?: Catalogues;
 	},
 ): Transcript {
-	if (!settings?.registry)
-		throw new TypeError("A provider registry is required");
+	if (!settings?.registry && !settings?.catalogues)
+		throw new TypeError("Provider catalogues or a registry are required");
+
+	const catalogues =
+		settings.catalogues ?? collectCatalogues(source, settings.registry!);
 
 	const lc = new LineCounter();
 	const doc = parseDocument(source, { lineCounter: lc }),
@@ -91,25 +127,21 @@ export function compile(
 		add("SPEAKERS", "speakers must be non-empty", doc.get("speakers", true));
 
 	const out: any = Object.create(null);
-	const providers = settings.registry;
+	const providers = catalogues;
 	for (const [n, s] of Object.entries<any>(speakers || {})) {
 		const speakerNode = doc.getIn(["speakers", n], true);
 		const provider = Object.hasOwn(providers, s?.provider)
 			? providers[s.provider]
 			: undefined;
 		if (!provider) add("PROVIDER", `unknown provider for ${n}`, speakerNode);
-		else {
-			try {
-				if (!provider.voices().some((v) => v.id === s?.voice))
-					add("VOICE", `unknown voice ${s?.voice}`, speakerNode);
-			} catch (error: any) {
-				add(
-					"VOICE_LIST",
-					`voice list unavailable for ${s.provider}: ${error.message}`,
-					speakerNode,
-				);
-			}
-		}
+		else if ("error" in provider)
+			add(
+				"VOICE_LIST",
+				`voice list unavailable for ${s.provider}: ${provider.error}`,
+				speakerNode,
+			);
+		else if (!provider.voices.some((v) => v.id === s?.voice))
+			add("VOICE", `unknown voice ${s?.voice}`, speakerNode);
 
 		if (
 			typeof s?.speed !== "number" ||

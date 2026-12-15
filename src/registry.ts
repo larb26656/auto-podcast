@@ -1,4 +1,5 @@
-import { registry as providerRegistry } from "./providers/registry";
+import { wayuDefinition } from "./providers/wayu";
+import { DeterministicProvider } from "./providers/deterministic";
 import type { Registry } from "./providers/types";
 
 export type { Voice, ProviderDefinition, Registry } from "./providers/types";
@@ -6,7 +7,24 @@ export type { Voice, ProviderDefinition, Registry } from "./providers/types";
 export async function registry(
 	options: { includeTestProviders?: boolean } = {},
 ): Promise<Registry> {
-	return composeRegistry(providerRegistry(options));
+	return composeRegistry(providerDefinitions(options));
+}
+
+/** Legacy definitions are also exposed for callers that supply test providers. */
+export function providerDefinitions(
+	options: { includeTestProviders?: boolean } = {},
+): Registry {
+	const test = process.env.WAYU_TEST_PROVIDER === "1";
+	const definitions: Registry = { wayu: wayuDefinition(test) };
+	if (test && options.includeTestProviders !== false)
+		definitions["deterministic-test"] = {
+			voices: () => [{ id: "test", name: "Test voice" }],
+			cacheIdentity: "deterministic-test-v1",
+			create: () => new DeterministicProvider(),
+			readiness: () => ({ ready: true }),
+		};
+
+	return definitions;
 }
 
 export async function composeRegistry(
@@ -16,7 +34,7 @@ export async function composeRegistry(
 	try {
 		for (const [name, definition] of Object.entries(definitions)) {
 			const instance = definition.create();
-			composed[name] = { ...definition, create: () => instance };
+			composed[name] = { ...definition, instance, create: () => instance };
 		}
 		return composed;
 	} catch (error) {
@@ -34,7 +52,9 @@ export async function composeRegistry(
 
 export async function closeRegistry(providers: Registry): Promise<void> {
 	const instances = new Set(
-		Object.values(providers).map((definition) => definition.create()),
+		Object.values(providers).map(
+			(definition) => definition.instance ?? definition.create(),
+		),
 	);
 	const results = await Promise.allSettled(
 		[...instances].map(async (instance) => instance.close?.()),

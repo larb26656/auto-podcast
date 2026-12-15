@@ -1,14 +1,23 @@
+import type { Registry } from "../registry";
 import { Command } from "commander";
 import { readiness } from "../core";
 import { execute } from "./context";
 
-export function voices(_options: unknown, command: Command) {
-	return execute(command, ({ out, registry }) =>
+export function voices(
+	_options: unknown,
+	command: Command,
+	registry: Registry,
+) {
+	return execute(command, registry, ({ out, registry }) =>
 		out({ voices: registry.wayu.voices().map((voice) => voice.id) }),
 	);
 }
-export function checkReadiness(_options: unknown, command: Command) {
-	return execute(command, ({ out, registry }) => {
+export function checkReadiness(
+	_options: unknown,
+	command: Command,
+	registry: Registry,
+) {
+	return execute(command, registry, ({ out, registry }) => {
 		const state = readiness(registry);
 		if (!state.python || !state.ffmpeg) process.exitCode = 1;
 
@@ -20,8 +29,9 @@ export function providers(
 	name: string | undefined,
 	_options: unknown,
 	command: Command,
+	registry: Registry,
 ) {
-	return execute(command, ({ out, registry }) => {
+	return execute(command, registry, ({ out, registry }) => {
 		const available = Object.fromEntries(
 			Object.entries(registry).filter(
 				([name]) => name !== "deterministic-test",

@@ -2,11 +2,6 @@ import { Command } from "commander";
 import { Store } from "../core";
 import type { Registry } from "../registry";
 
-let applicationRegistry: Registry;
-export function configureRegistry(registry: Registry) {
-	applicationRegistry = registry;
-}
-
 export type CliOptions = {
 	json?: boolean;
 	assets?: string;
@@ -24,12 +19,12 @@ export type Context = {
 	out: (value: unknown) => void;
 };
 
-export function context(command: Command): Context {
+export function context(command: Command, registry: Registry): Context {
 	const options: CliOptions = { ...command.parent?.opts(), ...command.opts() };
 	return {
 		options,
 		store: new Store(),
-		registry: applicationRegistry,
+		registry,
 		out: (value) =>
 			console.log(
 				options.json ? JSON.stringify(value) : JSON.stringify(value, null, 2),
@@ -39,7 +34,8 @@ export function context(command: Command): Context {
 
 export async function execute(
 	command: Command,
+	registry: Registry,
 	action: (ctx: Context) => unknown,
 ) {
-	await action(context(command));
+	await action(context(command, registry));
 }

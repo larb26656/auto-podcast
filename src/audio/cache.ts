@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import type { Speech } from "../compiler";
-import { MODEL_REVISION, PROVIDER_REVISION } from "../providers/wayu";
+import { legacyCacheParts } from "../providers/wayu";
 
-export function key(c: Speech, identity?: string) {
+/** Pure calculation; legacy suffix preserves cache paths from previous versions. */
+export function cacheKey(c: Speech, identity: string, suffix: string[]) {
 	return crypto
 		.createHash("sha256")
 		.update(
@@ -12,14 +13,15 @@ export function key(c: Speech, identity?: string) {
 				c.speed,
 				c.seed,
 				c.provider ?? "wayu",
-				identity ??
-					(process.env.WAYU_TEST_PROVIDER === "1"
-						? "deterministic-test-v1"
-						: `${MODEL_REVISION}:${PROVIDER_REVISION}`),
-				MODEL_REVISION,
-				PROVIDER_REVISION,
-				process.env.WAYU_TEST_PROVIDER === "1" ? "deterministic-test" : "wayu",
+				identity,
+				...suffix,
 			]),
 		)
 		.digest("hex");
+}
+
+/** Backwards-compatible key entry point. */
+export function key(c: Speech, identity?: string) {
+	const legacy = legacyCacheParts(process.env.WAYU_TEST_PROVIDER === "1");
+	return cacheKey(c, identity ?? legacy.fallback, legacy.suffix);
 }

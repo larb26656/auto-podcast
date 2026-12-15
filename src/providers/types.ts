@@ -10,6 +10,8 @@ export interface Provider {
 export type Voice = { id: string; name: string };
 
 export type ProviderDefinition = {
+	/** Present on application-composed providers; create remains for legacy callers. */
+	instance?: Provider;
 	voices(): Voice[];
 	cacheIdentity: string;
 	create(): Provider;

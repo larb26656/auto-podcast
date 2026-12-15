@@ -1,13 +1,14 @@
 import { Command } from "commander";
 import { runJob } from "../core";
 import { context } from "./context";
-import { closeRegistry } from "../registry";
+import type { Application } from "../application";
 
-export let workerOwnsRegistry = false;
-
-export async function worker(_options: unknown, command: Command) {
-	const { store, out, registry } = context(command);
-	workerOwnsRegistry = true;
+export async function worker(
+	_options: unknown,
+	command: Command,
+	app: Application,
+) {
+	const { store, out } = context(command, app.providers);
 	let stopping = false;
 	const stop = () => {
 		stopping = true;
@@ -15,8 +16,15 @@ export async function worker(_options: unknown, command: Command) {
 	process.on("SIGINT", stop);
 	process.on("SIGTERM", stop);
 	let fd: number | undefined;
-	let workError: unknown;
-	try {
+	app.afterProvidersClose(() => {
+		try {
+			if (fd !== undefined) store.release(fd);
+		} finally {
+			process.removeListener("SIGINT", stop);
+			process.removeListener("SIGTERM", stop);
+		}
+	});
+	{
 		fd = store.claim();
 		if (process.send) {
 			await new Promise<void>((resolve, reject) =>
@@ -52,35 +60,7 @@ export async function worker(_options: unknown, command: Command) {
 				continue;
 			}
 
-			await runJob(store, j, registry);
+			await runJob(store, j, app.providers);
 		}
-	} catch (error) {
-		workError = error;
-	}
-	{
-		let cleanupError: unknown;
-		try {
-			await closeRegistry(registry);
-		} catch (error) {
-			cleanupError = error;
-		}
-		try {
-			if (fd !== undefined) store.release(fd);
-		} catch (error) {
-			cleanupError = cleanupError
-				? new AggregateError([cleanupError, error], "Worker cleanup failed")
-				: error;
-		}
-		process.removeListener("SIGINT", stop);
-		process.removeListener("SIGTERM", stop);
-		if (workError && cleanupError)
-			throw new AggregateError(
-				[workError, cleanupError],
-				`Worker failed: ${String(workError)}; cleanup failed: ${String(cleanupError)}`,
-			);
-
-		if (workError) throw workError;
-
-		if (cleanupError) throw cleanupError;
 	}
 }

@@ -26,6 +26,20 @@ export const VOICES = [
 export const MODEL_REVISION = "8196688df56a8d08ccfa186505343adff412ab6b";
 export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
 
+// Preserve keys from older releases while the provider owns its revision metadata.
+export function legacyCacheParts(test: boolean) {
+	return {
+		fallback: test
+			? "deterministic-test-v1"
+			: `${MODEL_REVISION}:${PROVIDER_REVISION}`,
+		suffix: [
+			MODEL_REVISION,
+			PROVIDER_REVISION,
+			test ? "deterministic-test" : "wayu",
+		],
+	};
+}
+
 export class WayuProvider implements Provider {
 	private child?: ChildProcessWithoutNullStreams;
 	private lines?: AsyncIterator<string>;

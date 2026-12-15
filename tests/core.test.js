@@ -1164,3 +1164,35 @@ test("compiler and pipeline require a composed registry", async () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("compiler accepts catalogue data and collection loads only referenced providers", () => {
+	const source =
+		"version: 1\nspeakers:\n a: {provider: used, voice: v, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hi}]";
+	let unusedCalls = 0;
+	const catalogues = c.collectCatalogues(source, {
+		used: { voices: () => [{ id: "v", name: "voice" }] },
+		unused: {
+			voices: () => {
+				unusedCalls++;
+				throw new Error("unused");
+			},
+		},
+	});
+	assert.equal(unusedCalls, 0);
+	assert.equal(c.compile(source, { catalogues }).entries[0].voice, "v");
+	assert.throws(
+		() =>
+			c.compile(source, {
+				catalogues: { used: { error: "offline" } },
+				file: "show.yml",
+			}),
+		(error) =>
+			error.diagnostics.some(
+				(d) =>
+					d.code === "VOICE_LIST" &&
+					d.message.includes("offline") &&
+					d.file === "show.yml" &&
+					d.line,
+			),
+	);
+});

@@ -6,7 +6,7 @@ const path = require("node:path");
 const { Command } = require("commander");
 const { Store, compile } = require("../dist/core");
 const { composeRegistry } = require("../dist/registry");
-const { configureRegistry } = require("../dist/commands/context");
+const { Application } = require("../dist/application");
 const { worker } = require("../dist/commands/worker");
 const { wav } = require("../dist/audio/wav");
 
@@ -40,7 +40,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 			}),
 		},
 	});
-	configureRegistry(providers);
+	const app = new Application(providers);
 	const snapshot = compile(
 		"version: 1\nspeakers:\n a: {provider: fake, voice: v, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: hello}]",
 		{ registry: providers },
@@ -54,7 +54,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 			snapshot,
 			created: Date.now(),
 		});
-	const running = worker({}, new Command());
+	const running = worker({}, new Command(), app).finally(() => app.close());
 	try {
 		await active;
 		process.emit("SIGTERM");
@@ -98,7 +98,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 			},
 		},
 	});
-	configureRegistry(providers);
+	const app = new Application(providers);
 	for (const text of ["first", "second"]) {
 		const snapshot = compile(
 			`version: 1\nspeakers:\n a: {provider: fake, voice: v, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: ${text}}]`,
@@ -114,7 +114,8 @@ test("worker reuses one provider across jobs and closes it after both complete",
 		});
 	}
 	try {
-		await worker({}, new Command());
+		await worker({}, new Command(), app);
+		await app.close();
 		assert.equal(created, 1);
 		assert.deepEqual(events, ["first", "second", "close"]);
 		assert.equal(store.get("second").status, "completed");
@@ -140,7 +141,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 			},
 		}),
 	});
-	configureRegistry(
+	const app = new Application(
 		await composeRegistry({ one: definition("one"), two: definition("two") }),
 	);
 	const descriptor = Object.getOwnPropertyDescriptor(Store.prototype, "jobs");
@@ -151,12 +152,31 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		},
 	});
 	try {
-		await assert.rejects(worker({}, new Command()), (error) => {
-			assert.match(String(error), /work failed/);
-			assert.match(String(error), /one close failed/);
-			assert.match(String(error), /two close failed/);
-			return true;
-		});
+		await assert.rejects(
+			(async () => {
+				let workError;
+				try {
+					await worker({}, new Command(), app);
+				} catch (error) {
+					workError = error;
+				}
+				try {
+					await app.close();
+				} catch (error) {
+					throw new AggregateError(
+						[workError, error],
+						`${workError}; ${error}`,
+					);
+				}
+				if (workError) throw workError;
+			})(),
+			(error) => {
+				assert.match(String(error), /work failed/);
+				assert.match(String(error), /one close failed/);
+				assert.match(String(error), /two close failed/);
+				return true;
+			},
+		);
 		assert.deepEqual(events, ["one", "two"]);
 		const next = new Store(dir);
 		const token = next.claim();
@@ -164,6 +184,51 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		next.release(token);
 	} finally {
 		Object.defineProperty(Store.prototype, "jobs", descriptor);
+		process.env.WAYU_DATA_DIR = previous;
+	}
+});
+
+test("worker keeps its lock and handles repeated signals while providers close", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-close-signal-"));
+	const previous = process.env.WAYU_DATA_DIR;
+	process.env.WAYU_DATA_DIR = dir;
+	let finish, started;
+	const closing = new Promise((resolve) => {
+		started = resolve;
+	});
+	const gate = new Promise((resolve) => {
+		finish = resolve;
+	});
+	const providers = await composeRegistry({
+		fake: {
+			voices: () => [],
+			cacheIdentity: "v1",
+			readiness: () => ({ ready: true }),
+			create: () => ({
+				synthesize: async () => Buffer.alloc(0),
+				close: async () => {
+					started();
+					await gate;
+					throw new Error("close failed");
+				},
+			}),
+		},
+	});
+	const app = new Application(providers);
+	try {
+		await worker({}, new Command(), app);
+		const shutdown = app.close();
+		await closing;
+		process.emit("SIGTERM");
+		assert.equal(new Store(dir).claim(), undefined);
+		finish();
+		await assert.rejects(shutdown, /close failed/);
+		const next = new Store(dir);
+		const token = next.claim();
+		assert.notEqual(token, undefined);
+		next.release(token);
+	} finally {
+		finish();
 		process.env.WAYU_DATA_DIR = previous;
 	}
 });
