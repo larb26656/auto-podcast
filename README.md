@@ -93,3 +93,21 @@ Cleaning is refused while a worker is active. The provisional `generate dialogue
 ## Licensing
 
 The Wayu model weights are [CC BY-NC 4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge), requiring attribution and prohibiting commercial use. The Wayu inference code is Apache-2.0. The package declares the ISC license in `package.json`; check the applicable licenses before use or distribution.
+
+### Formatting, linting, and Git hooks
+
+Run `npm install` to install the development tools, then run `npm run hooks:install`
+to install Lefthook's Git hooks. Lefthook refuses to overwrite an existing
+`core.hooksPath` by default. If your repository uses a custom hooks directory,
+review and integrate its existing hooks first; `npx lefthook install --force`
+installs into that directory, while `npx lefthook install --reset-hooks-path`
+removes the Git setting and uses the default hooks directory. Do not reset it
+without understanding why it was configured.
+
+Use `npm run format` to format maintained JavaScript, TypeScript, and JSON;
+`npm run format:check` checks formatting without changes, `npm run lint` runs
+Biome's linter, and `npm run typecheck` checks TypeScript. Generated files,
+lockfiles, `dist`, and dependencies are excluded. The pre-commit hook checks
+the staged contents of relevant files for formatting and lint errors. It does
+not rewrite or stage files; fix problems in your working tree and stage your
+changes yourself. Unstaged edits do not affect what the hook checks.

@@ -23,7 +23,8 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 				b = await provider.synthesize(e);
 				s.put(e, b);
 			}
-			(j.assets ??= {})[e.id] = s.cachePath(e);
+			j.assets ??= {};
+			j.assets[e.id] = s.cachePath(e);
 			j.progress.completed++;
 			s.update(j);
 		}
