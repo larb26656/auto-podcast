@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fork } from "node:child_process";
+import { Command, CommanderError } from "commander";
 import {
   compile,
   Store,
@@ -12,17 +13,12 @@ import {
   WayuProvider,
   VOICES,
 } from "./core";
-const a = process.argv.slice(2),
-  cmd = a[0],
-  json = a.includes("--json"),
-  out = (x: any) =>
-    console.log(json ? JSON.stringify(x) : JSON.stringify(x, null, 2)),
-  val = (x: string) => {
-    const i = a.indexOf(x);
-    return i < 0 ? undefined : a[i + 1];
-  };
-const store = new Store();
-async function main() {
+type CliOptions = { json?: boolean; assets?: string; format?: string; output?: string; overwrite?: boolean; cache?: boolean; jobs?: boolean };
+
+async function main(cmd: string, file: string | undefined, options: CliOptions) {
+  const json = options.json;
+  const out = (x: any) => console.log(json ? JSON.stringify(x) : JSON.stringify(x, null, 2));
+  const store = new Store();
   if (cmd === "worker") {
     let fd = store.claim();
     if (process.send) {
@@ -77,13 +73,11 @@ async function main() {
       return out(state);
     }
     if (cmd === "compile") {
-      const file = a[1];
-      return out(compile(fs.readFileSync(file, "utf8"), { file }));
+      return out(compile(fs.readFileSync(file!, "utf8"), { file }));
     }
     if (cmd === "render") {
-      const file = a[1],
-        snapshot = JSON.parse(fs.readFileSync(file, "utf8")),
-        assets = val("--assets"),
+      const snapshot = JSON.parse(fs.readFileSync(file!, "utf8")),
+        assets = options.assets,
         j: any = {
           id: "render-" + Date.now().toString(36),
           status: "running",
@@ -94,7 +88,7 @@ async function main() {
           created: Date.now(),
         };
       if (
-        !["wav", "mp3"].includes(val("--format") ?? j.snapshot.export?.format)
+        !["wav", "mp3"].includes(options.format ?? j.snapshot.export?.format)
       )
         throw new Error("format must be wav or mp3");
       if (
@@ -102,15 +96,15 @@ async function main() {
         j.snapshot.export?.overwrite !== undefined
       )
         throw new Error("overwrite must be a boolean");
-      if (val("--format")) {
-        const format = val("--format");
+      if (options.format) {
+        const format = options.format;
         if (format !== "wav" && format !== "mp3")
           throw new Error("format must be wav or mp3");
         j.snapshot.export.format = format;
       }
-      if (val("--output"))
-        j.snapshot.export.destination = path.resolve(val("--output")!);
-      if (a.includes("--overwrite")) j.snapshot.export.overwrite = true;
+      if (options.output)
+        j.snapshot.export.destination = path.resolve(options.output!);
+      if (options.overwrite) j.snapshot.export.overwrite = true;
       store.add(j);
       try {
         await render(store, j);
@@ -123,14 +117,13 @@ async function main() {
       return out({ jobId: j.id, status: j.status, output: j.output });
     }
     if (cmd === "submit" || cmd === "generate") {
-      const file = a[1],
-        t = compile(fs.readFileSync(file, "utf8"), {
+      const t = compile(fs.readFileSync(file!, "utf8"), {
           file,
-          format: (val("--format") || undefined) as any,
-          destination: val("--output")
-            ? path.resolve(val("--output")!)
+          format: (options.format || undefined) as any,
+          destination: options.output
+            ? path.resolve(options.output!)
             : undefined,
-          overwrite: a.includes("--overwrite") ? true : undefined,
+          overwrite: options.overwrite ? true : undefined,
         }),
         j: any = {
           id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
@@ -175,7 +168,7 @@ async function main() {
       }
     }
     if (cmd === "status") {
-      const job = store.get(a[1]);
+      const job = store.get(file!);
       if (!job) throw new Error("job not found");
       return out(job);
     }
@@ -196,14 +189,14 @@ async function main() {
       if (fd === undefined)
         throw new Error("Cannot clean while a worker is active");
       try {
-        if (!a.includes("--cache") && !a.includes("--jobs"))
+        if (!options.cache && !options.jobs)
           throw new Error("Specify --cache or --jobs");
-        if (a.includes("--cache"))
+        if (options.cache)
           fs.rmSync(path.join(store.dir, "cache"), {
             recursive: true,
             force: true,
           });
-        if (a.includes("--jobs")) {
+        if (options.jobs) {
           store.clearJobs();
           fs.rmSync(path.join(store.dir, "jobs"), {
             recursive: true,
@@ -218,7 +211,7 @@ async function main() {
       }
     }
     if (cmd === "cancel") {
-      const j = store.get(a[1]);
+      const j = store.get(file!);
       if (!j) throw new Error("job not found");
       store.cancel(j.id);
       return out({ jobId: j.id, status: "cancellation-requested" });
@@ -235,4 +228,46 @@ async function main() {
     process.exitCode = 2;
   }
 }
-main();
+const program = new Command();
+program.name("auto-podcast").description("Compile dialogue and produce local audio").option("--json", "output compact JSON");
+program.exitOverride();
+program.configureOutput({ writeErr: () => {} });
+
+function command(name: string, description: string, argument?: string) {
+  const sub = program.command(name).description(description).option("--json", "output compact JSON");
+  if (argument) sub.argument(argument);
+  sub.action(async (...args: any[]) => {
+    const actionCommand: Command = args.at(-1);
+    const options = { ...program.opts(), ...actionCommand.opts() };
+    await main(name, argument ? args[0] : undefined, options);
+  });
+  return sub;
+}
+command("compile", "Compile a YAML dialogue", "<file>");
+for (const name of ["submit", "generate"]) {
+  command(name, name === "submit" ? "Queue a dialogue for rendering" : "Queue speech generation", "<file>")
+    .option("--format <format>", "output format (wav or mp3)")
+    .option("--output <path>", "output destination")
+    .option("--overwrite", "replace an existing output");
+}
+command("render", "Render a compiled snapshot", "<file>")
+  .option("--assets <file>", "JSON map of speech assets")
+  .option("--format <format>", "output format (wav or mp3)")
+  .option("--output <path>", "output destination")
+  .option("--overwrite", "replace an existing output");
+command("status", "Show a job", "<jobId>");
+command("cancel", "Request job cancellation", "<jobId>");
+command("list", "List jobs");
+command("cache", "Show cache usage");
+command("clean", "Clean cached clips or jobs").option("--cache", "remove cached clips").option("--jobs", "remove jobs");
+command("voices", "List voices");
+command("readiness", "Check dependencies");
+command("worker", "Process queued jobs");
+
+program.parseAsync(process.argv).catch((error: unknown) => {
+  if (error instanceof CommanderError && error.exitCode === 0) return;
+  const message = error instanceof Error ? error.message.replace(/^error: /, "") : String(error);
+  const response = { diagnostics: [{ code: "ERROR", message }] };
+  console.log(process.argv.includes("--json") ? JSON.stringify(response) : JSON.stringify(response, null, 2));
+  process.exitCode = 2;
+});
