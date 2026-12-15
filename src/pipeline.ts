@@ -1,11 +1,13 @@
+import { registry, Registry } from "./registry";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { VOICES, MODEL_REVISION } from "./compiler";
-import { Provider, WayuProvider, wav, plan, pcmData } from "./provider";
+import { Provider, wav, plan, pcmData } from "./provider";
 import { Store, Job } from "./store";
-export async function generate(s: Store, j: Job, p?: Provider) {
-	const provider = p ?? new WayuProvider();
+export async function generate(s: Store, j: Job, p?: Provider | Registry) {
+	const providers = p && !("synthesize" in p) ? (p as Registry) : registry();
+	const instances = new Map<string, Provider>();
 	try {
 		j.stage = "generate";
 		j.progress.completed = 0;
@@ -20,14 +22,29 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 
 			j.progress.current = e.id;
 			s.update(j);
-			let b: Buffer | undefined = s.cache(e);
+			const name = e.provider ?? "wayu";
+			const definition = Object.hasOwn(providers, name)
+				? providers[name]
+				: undefined;
+			if (!definition) throw new Error(`unknown provider ${name}`);
+
+			const identity =
+				p && "synthesize" in p ? undefined : definition.cacheIdentity;
+			let b: Buffer | undefined = s.cache(e, identity);
 			if (!b) {
+				let provider = instances.get(name);
+				if (!provider) {
+					provider =
+						p && "synthesize" in p ? (p as Provider) : definition.create();
+					instances.set(name, provider);
+				}
+
 				b = await provider.synthesize(e);
-				s.put(e, b);
+				s.put(e, b, identity);
 			}
 
 			j.assets ??= {};
-			j.assets[e.id] = s.cachePath(e);
+			j.assets[e.id] = s.cachePath(e, identity);
 			j.progress.completed++;
 			s.update(j);
 		}
@@ -38,10 +55,15 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 		s.update(j);
 		return j;
 	} finally {
-		if (!p && provider instanceof WayuProvider) provider.close();
+		for (const provider of new Set(instances.values()))
+			await provider.close?.();
 	}
 }
-export async function render(s: Store, j: Job) {
+export async function render(
+	s: Store,
+	j: Job,
+	providers: Registry = registry(),
+) {
 	const a: Record<string, Buffer> = {};
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
@@ -50,7 +72,12 @@ export async function render(s: Store, j: Job) {
 		if (!asset) continue;
 
 		if (path.isAbsolute(asset)) {
-			if (path.basename(asset) !== path.basename(s.cachePath(entry)))
+			const def = providers[entry.provider ?? "wayu"];
+			if (
+				path.basename(asset) !==
+					path.basename(s.cachePath(entry, def?.cacheIdentity)) &&
+				path.basename(asset) !== path.basename(s.cachePath(entry))
+			)
 				throw new Error(`Asset for ${entry.id} does not match the snapshot`);
 
 			a[entry.id] = fs.readFileSync(asset);
@@ -140,7 +167,7 @@ function filesEqual(first: string, second: string): boolean {
 		return false;
 	}
 }
-export async function runJob(s: Store, j: Job, p?: Provider) {
+export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 	if (
 		j.status === "running" &&
 		j.stage === "publish" &&
@@ -166,7 +193,12 @@ export async function runJob(s: Store, j: Job, p?: Provider) {
 			if (j.stage === "generated" && (j as any).generateOnly) {
 				j.status = "completed";
 				s.update(j);
-			} else await render(s, j);
+			} else
+				await render(
+					s,
+					j,
+					p && !("synthesize" in p) ? (p as Registry) : registry(),
+				);
 		}
 	} catch (e: any) {
 		j.status = "failed";
