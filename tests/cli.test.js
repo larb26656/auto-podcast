@@ -195,7 +195,7 @@ test("CLI reports both command and provider cleanup failures", () => {
 const original = registry.registry;
 registry.registry = async (...args) => {
  const providers = await original(...args);
- providers.wayu.instance = { synthesize() {}, close() { throw new Error("cleanup broke"); } };
+ providers.wayu.close = () => { throw new Error("cleanup broke"); };
  return providers;
 };`,
 		);

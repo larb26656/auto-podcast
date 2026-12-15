@@ -4,6 +4,13 @@ const { wav } = require("../../dist/audio/wav");
 
 class DeterministicProvider {
 	cacheIdentity = "deterministic-provider-v1";
+	voices() {
+		return [];
+	}
+	readiness() {
+		return { ready: true };
+	}
+	close() {}
 	async synthesize(c) {
 		const log = process.env.WAYU_TEST_LOG;
 		if (log)

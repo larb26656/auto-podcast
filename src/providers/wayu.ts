@@ -6,7 +6,7 @@ import {
 } from "node:child_process";
 import readline from "node:readline";
 import type { Speech } from "../compiler";
-import type { Provider, ProviderDefinition } from "./types";
+import type { Provider } from "./types";
 
 export const VOICES = [
 	"f_elderly_low",
@@ -26,6 +26,28 @@ export const MODEL_REVISION = "8196688df56a8d08ccfa186505343adff412ab6b";
 export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
 
 export class WayuProvider implements Provider {
+	readonly cacheIdentity = `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`;
+	voices() {
+		return VOICES.map((id) => ({ id, name: id.replaceAll("_", " ") }));
+	}
+	readiness() {
+		const python =
+			process.env.WAYU_PYTHON ||
+			path.resolve(__dirname, "../../.venv/bin/python");
+		const result = spawnSync(
+			python,
+			["-c", "import soundfile, huggingface_hub, wayu_tts"],
+			{ encoding: "utf8" },
+		);
+		return {
+			ready: result.status === 0,
+			message:
+				result.status === 0
+					? undefined
+					: result.stderr || result.error?.message,
+		};
+	}
+
 	private child?: ChildProcessWithoutNullStreams;
 	private lines?: AsyncIterator<string>;
 	private childClosed?: Promise<void>;
@@ -130,29 +152,4 @@ export class WayuProvider implements Provider {
 		});
 		return this.closing;
 	}
-}
-
-export function wayuDefinition(): ProviderDefinition {
-	return {
-		voices: () => VOICES.map((id) => ({ id, name: id.replaceAll("_", " ") })),
-		cacheIdentity: `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`,
-		create: () => new WayuProvider(),
-		readiness: () => {
-			const python =
-				process.env.WAYU_PYTHON ||
-				path.resolve(__dirname, "../../.venv/bin/python");
-			const result = spawnSync(
-				python,
-				["-c", "import soundfile, huggingface_hub, wayu_tts"],
-				{ encoding: "utf8" },
-			);
-			return {
-				ready: result.status === 0,
-				message:
-					result.status === 0
-						? undefined
-						: result.stderr || result.error?.message,
-			};
-		},
-	};
 }

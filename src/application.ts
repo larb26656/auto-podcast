@@ -1,5 +1,5 @@
-import { closeRegistry, composeRegistry } from "./registry";
-import { wayuDefinition } from "./providers/wayu";
+import { closeRegistry } from "./registry";
+import { WayuProvider } from "./providers/wayu";
 import type { Registry } from "./registry";
 
 /** Owns providers and resources that must outlive their shutdown. */
@@ -33,9 +33,20 @@ export class Application {
 }
 
 /** The application root selects and owns its available providers. */
-export function providerDefinitions(): Registry {
-	return { wayu: wayuDefinition() };
-}
 export async function registry(): Promise<Registry> {
-	return composeRegistry(providerDefinitions());
+	const providers: Registry = Object.create(null);
+	try {
+		providers.wayu = new WayuProvider();
+		return providers;
+	} catch (error) {
+		try {
+			await closeRegistry(providers);
+		} catch (cleanupError) {
+			throw new AggregateError(
+				[error, cleanupError],
+				`Provider creation failed: ${String(error)}; ${String(cleanupError)}`,
+			);
+		}
+		throw error;
+	}
 }
