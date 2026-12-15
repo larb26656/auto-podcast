@@ -70,6 +70,8 @@ Check until `status` is `completed`, `failed`, or `cancelled`. Status includes t
 
 ## Other commands
 
+Use `node dist/cli.js --help` to list commands and `node dist/cli.js <command> --help` for their options. Invalid commands, missing arguments, and unknown options return JSON diagnostics and exit with code 2.
+
 ```sh
 node dist/cli.js list --json             # list jobs
 node dist/cli.js cancel JOB_ID --json    # request cancellation
