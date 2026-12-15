@@ -4,45 +4,49 @@ import { Command } from "commander";
 import { compile, render } from "../core";
 import { execute } from "./context";
 
-export function compileFile(file: string, _options: unknown, command: Command) { return execute(command, ({ out }) => out(compile(fs.readFileSync(file, "utf8"), { file }))); }
-export function renderFile(file: string, _options: unknown, command: Command) { return execute(command, async ({ store, options, out }) => {
-      const snapshot = JSON.parse(fs.readFileSync(file!, "utf8")),
-        assets = options.assets,
-        j: any = {
-          id: "render-" + Date.now().toString(36),
-          status: "running",
-          stage: "render",
-          progress: { completed: 0, total: 0 },
-          snapshot,
-          assets: assets ? JSON.parse(fs.readFileSync(assets, "utf8")) : {},
-          created: Date.now(),
-        };
-      if (
-        !["wav", "mp3"].includes(options.format ?? j.snapshot.export?.format)
-      )
-        throw new Error("format must be wav or mp3");
-      if (
-        typeof j.snapshot.export?.overwrite !== "boolean" &&
-        j.snapshot.export?.overwrite !== undefined
-      )
-        throw new Error("overwrite must be a boolean");
-      if (options.format) {
-        const format = options.format;
-        if (format !== "wav" && format !== "mp3")
-          throw new Error("format must be wav or mp3");
-        j.snapshot.export.format = format;
-      }
-      if (options.output)
-        j.snapshot.export.destination = path.resolve(options.output!);
-      if (options.overwrite) j.snapshot.export.overwrite = true;
-      store.add(j);
-      try {
-        await render(store, j);
-      } catch (error: any) {
-        j.status = "failed";
-        j.error = { stage: j.stage, message: error.message };
-        store.update(j);
-        throw error;
-      }
-      return out({ jobId: j.id, status: j.status, output: j.output });
-}); }
+export function compileFile(file: string, _options: unknown, command: Command) {
+	return execute(command, ({ out }) =>
+		out(compile(fs.readFileSync(file, "utf8"), { file })),
+	);
+}
+export function renderFile(file: string, _options: unknown, command: Command) {
+	return execute(command, async ({ store, options, out }) => {
+		const snapshot = JSON.parse(fs.readFileSync(file!, "utf8")),
+			assets = options.assets,
+			j: any = {
+				id: "render-" + Date.now().toString(36),
+				status: "running",
+				stage: "render",
+				progress: { completed: 0, total: 0 },
+				snapshot,
+				assets: assets ? JSON.parse(fs.readFileSync(assets, "utf8")) : {},
+				created: Date.now(),
+			};
+		if (!["wav", "mp3"].includes(options.format ?? j.snapshot.export?.format))
+			throw new Error("format must be wav or mp3");
+		if (
+			typeof j.snapshot.export?.overwrite !== "boolean" &&
+			j.snapshot.export?.overwrite !== undefined
+		)
+			throw new Error("overwrite must be a boolean");
+		if (options.format) {
+			const format = options.format;
+			if (format !== "wav" && format !== "mp3")
+				throw new Error("format must be wav or mp3");
+			j.snapshot.export.format = format;
+		}
+		if (options.output)
+			j.snapshot.export.destination = path.resolve(options.output!);
+		if (options.overwrite) j.snapshot.export.overwrite = true;
+		store.add(j);
+		try {
+			await render(store, j);
+		} catch (error: any) {
+			j.status = "failed";
+			j.error = { stage: j.stage, message: error.message };
+			store.update(j);
+			throw error;
+		}
+		return out({ jobId: j.id, status: j.status, output: j.output });
+	});
+}
