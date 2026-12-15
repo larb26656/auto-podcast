@@ -27,11 +27,14 @@ export function wav(p: Buffer) {
 	return Buffer.concat([h, p]);
 }
 export interface Provider {
+	cacheIdentity?: string;
+	readiness?(): { ready: boolean; message?: string };
 	synthesize(c: Speech): Promise<Buffer>;
 	close?(): void | Promise<void>;
 }
 
 export class DeterministicProvider implements Provider {
+	readonly cacheIdentity = "deterministic-provider-v1";
 	async synthesize(c: Speech) {
 		const testMode = process.env.WAYU_TEST_PROVIDER === "1";
 		const log = testMode && process.env.WAYU_TEST_LOG;
