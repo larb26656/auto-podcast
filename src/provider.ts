@@ -1,4 +1,5 @@
 import path from "node:path";
+import fs from "node:fs";
 import crypto from "node:crypto";
 import { spawn, ChildProcessWithoutNullStreams } from "node:child_process";
 import readline from "node:readline";
@@ -30,6 +31,22 @@ export interface Provider {
 }
 export class DeterministicProvider implements Provider {
   async synthesize(c: Speech) {
+    const testMode = process.env.WAYU_TEST_PROVIDER === "1";
+    const log = testMode && process.env.WAYU_TEST_LOG;
+    if (log)
+      fs.appendFileSync(
+        log,
+        JSON.stringify({
+          event: "start",
+          id: c.id,
+          text: c.text,
+          pid: process.pid,
+        }) + "\n",
+      );
+    if (testMode && process.env.WAYU_TEST_DELAY_MS)
+      await new Promise((resolve) =>
+        setTimeout(resolve, Number(process.env.WAYU_TEST_DELAY_MS)),
+      );
     const ms = Math.max(100, Math.round((c.text.length * 35) / c.speed)),
       b = Buffer.alloc(Math.round((24000 * ms) / 1000) * 2),
       h = crypto
@@ -40,6 +57,16 @@ export class DeterministicProvider implements Provider {
       b.writeInt16LE(
         Math.round(Math.sin(i / 12 + (h[i % h.length] / 255) * 6) * 1800),
         i * 2,
+      );
+    if (log)
+      fs.appendFileSync(
+        log,
+        JSON.stringify({
+          event: "end",
+          id: c.id,
+          text: c.text,
+          pid: process.pid,
+        }) + "\n",
       );
     return wav(b);
   }
@@ -55,7 +82,12 @@ export class WayuProvider implements Provider {
       const python =
         process.env.WAYU_PYTHON ||
         path.resolve(__dirname, "../.venv/bin/python");
-      this.child = spawn(python, [script]);
+      this.child = spawn(python, [script], {
+        env: { ...process.env, WAYU_PARENT_PID: String(process.pid) },
+      });
+      this.child.stdin.on("error", (error) => {
+        this.errors = error.message;
+      });
       this.child.stderr.on("data", (chunk) => {
         this.errors = (this.errors + chunk.toString()).slice(-4000);
       });

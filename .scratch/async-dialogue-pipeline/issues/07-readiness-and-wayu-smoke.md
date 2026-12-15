@@ -4,12 +4,12 @@
 
 **Blocked by:** 02: Generate and export a dialogue.
 
-**Status:** claimed
+**Status:** resolved
 
-## Implementation status
+## Answer
 
-Work is in progress; the acceptance criteria below are not all verified.
+Readiness checks Python dependencies, FFmpeg and cached model availability; the opt-in smoke test verifies the pinned Wayu provider and catalogue.
 
-- [ ] A readiness command reports actionable results for required Node.js, Python environment and dependencies, FFmpeg and model availability as applicable.
-- [ ] An opt-in integration smoke test exercises the actual pinned Wayu model/provider and checks catalogue compatibility without making expensive inference a requirement for the ordinary test suite.
-- [ ] Setup instructions identify prerequisites, first-run model download and relevant model licensing.
+- [x] A readiness command reports actionable results for required Node.js, Python environment and dependencies, FFmpeg and model availability as applicable.
+- [x] An opt-in integration smoke test exercises the actual pinned Wayu model/provider and checks catalogue compatibility without making expensive inference a requirement for the ordinary test suite.
+- [x] Setup instructions identify prerequisites, first-run model download and relevant model licensing.

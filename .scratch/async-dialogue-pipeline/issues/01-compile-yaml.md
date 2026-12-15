@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** claimed
+**Status:** resolved
 
-## Implementation status
+## Answer
 
-Work is in progress; the acceptance criteria below are not all verified.
+YAML compilation validates scripts and source-located diagnostics; the pinned voice catalogue is verified by the opt-in model smoke test.
 
-- [ ] A valid script with speakers, stable clip IDs, speech and silence compiles to a transcript; default and explicit seeds are handled.
-- [ ] Invalid YAML and invalid speakers, providers, voices, IDs and values produce actionable diagnostics with locations where available; JSON output and exit codes are usable by an AI.
-- [ ] Wayu voices can be listed and validated without loading the model, using a catalogue verified against the pinned model.
-- [ ] Tests exercise successful compilation and representative syntax and semantic failures through the public interface.
+- [x] A valid script with speakers, stable clip IDs, speech and silence compiles to a transcript; default and explicit seeds are handled.
+- [x] Invalid YAML and invalid speakers, providers, voices, IDs and values produce actionable diagnostics with locations where available; JSON output and exit codes are usable by an AI.
+- [x] Wayu voices can be listed and validated without loading the model, using a catalogue verified against the pinned model.
+- [x] Tests exercise successful compilation and representative syntax and semantic failures through the public interface.

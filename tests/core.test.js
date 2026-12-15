@@ -362,3 +362,138 @@ test(
     assert.equal(JSON.parse(run("cache").stdout).files, 0);
   },
 );
+
+test("rejects ambiguous destination settings and locates entry errors", () => {
+  const script =
+    'version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nexport: {destination: out.wav, overwrite: "false"}\nscript:\n - {type: speech, id: x, speaker: missing, text: hi}';
+  assert.throws(
+    () => c.compile(script, { file: "script.yml" }),
+    (error) => {
+      assert.ok(error.diagnostics.some((d) => d.code === "OVERWRITE"));
+      const speaker = error.diagnostics.find((d) => d.code === "SPEAKER");
+      assert.equal(speaker.line, 6);
+      assert.equal(speaker.file, "script.yml");
+      return true;
+    },
+  );
+});
+
+test("timeline and WAV output preserve speech and silence durations", async () => {
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-timeline-"));
+  const store = new c.Store(dir);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: silence, id: gap, durationMs: 250}, {type: speech, id: y, speaker: a, text: world}]",
+  );
+  const job = {
+    id: "timeline",
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 2 },
+    snapshot,
+    created: Date.now(),
+  };
+  store.add(job);
+  await c.runJob(store, job, new c.DeterministicProvider());
+  assert.equal(job.status, "completed");
+  assert.deepEqual(
+    job.plan.entries.map((e) => e.type),
+    ["speech", "silence", "speech"],
+  );
+  assert.equal(job.plan.entries[1].durationMs, 250);
+  assert.equal(
+    job.plan.entries[2].startMs,
+    job.plan.entries[0].durationMs + 250,
+  );
+  const probe = spawnSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,duration",
+      "-of",
+      "json",
+      job.output,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(probe.status, 0);
+  const stream = JSON.parse(probe.stdout).streams[0];
+  assert.equal(stream.codec_name, "pcm_s16le");
+  assert.ok(Math.abs(Number(stream.duration) * 1000 - job.plan.durationMs) < 2);
+});
+
+test("failed synthesis preserves prior clips for a targeted retry", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-retry-"));
+  const store = new c.Store(dir);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: one}, {type: speech, id: y, speaker: a, text: two}]",
+  );
+  const fake = new c.DeterministicProvider();
+  const make = (id) => ({
+    id,
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 2 },
+    snapshot,
+    created: Date.now(),
+  });
+  const first = make("failed");
+  store.add(first);
+  await c.runJob(store, first, {
+    async synthesize(clip) {
+      if (clip.id === "y") throw Error("failed clip");
+      return fake.synthesize(clip);
+    },
+  });
+  assert.equal(first.status, "failed");
+  assert.equal(first.error.clip, "y");
+  assert.ok(store.cache(snapshot.entries[0]));
+  assert.equal(store.cache(snapshot.entries[1]), undefined);
+  const retry = make("retry");
+  store.add(retry);
+  let calls = [];
+  await c.runJob(store, retry, {
+    async synthesize(clip) {
+      calls.push(clip.id);
+      return fake.synthesize(clip);
+    },
+  });
+  assert.equal(retry.status, "completed");
+  assert.deepEqual(calls, ["y"]);
+  assert.notEqual(
+    c.key(snapshot.entries[0]),
+    c.key({ ...snapshot.entries[0], voice: "f_mid_warm" }),
+  );
+  assert.notEqual(
+    c.key(snapshot.entries[0]),
+    c.key({ ...snapshot.entries[0], speed: 1.2 }),
+  );
+});
+
+test("recovery recognizes an output published before the worker stopped", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-publish-recovery-"));
+  const store = new c.Store(dir);
+  const output = path.join(dir, "retained.wav");
+  const destination = path.join(dir, "destination.wav");
+  fs.writeFileSync(output, "already published");
+  fs.copyFileSync(output, destination);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: silence, id: gap, durationMs: 10}]",
+    { destination },
+  );
+  const job = {
+    id: "publish",
+    status: "running",
+    stage: "publish",
+    progress: { completed: 0, total: 0 },
+    snapshot,
+    output,
+    created: Date.now(),
+  };
+  store.add(job);
+  await c.runJob(store, job, new c.DeterministicProvider());
+  assert.equal(store.get(job.id).status, "completed");
+  assert.equal(fs.readFileSync(destination, "utf8"), "already published");
+});

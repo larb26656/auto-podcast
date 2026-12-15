@@ -1,39 +1,40 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { VOICES } from "./compiler";
+import { VOICES, MODEL_REVISION } from "./compiler";
 import { Provider, WayuProvider, wav, plan, pcmData } from "./provider";
 import { Store, Job } from "./store";
-export async function generate(
-  s: Store,
-  j: Job,
-  p: Provider = new WayuProvider(),
-) {
-  j.stage = "generate";
-  j.progress.completed = 0;
-  for (const e of j.snapshot.entries) {
-    if (e.type !== "speech") continue;
-    if (s.get(j.id)?.cancel) {
-      j.status = "cancelled";
+export async function generate(s: Store, j: Job, p?: Provider) {
+  const provider = p ?? new WayuProvider();
+  try {
+    j.stage = "generate";
+    j.progress.completed = 0;
+    for (const e of j.snapshot.entries) {
+      if (e.type !== "speech") continue;
+      if (s.get(j.id)?.cancel) {
+        j.status = "cancelled";
+        s.update(j);
+        return j;
+      }
+      j.progress.current = e.id;
       s.update(j);
-      return j;
+      let b: Buffer | undefined = s.cache(e);
+      if (!b) {
+        b = await provider.synthesize(e);
+        s.put(e, b);
+      }
+      (j.assets ??= {})[e.id] = s.cachePath(e);
+      j.progress.completed++;
+      s.update(j);
     }
-    j.progress.current = e.id;
+    delete j.progress.current;
+    if (s.get(j.id)?.cancel) j.status = "cancelled";
+    j.stage = "generated";
     s.update(j);
-    let b: Buffer | undefined = s.cache(e);
-    if (!b) {
-      b = await p.synthesize(e);
-      s.put(e, b);
-    }
-    (j.assets ??= {})[e.id] = s.cachePath(e);
-    j.progress.completed++;
-    s.update(j);
+    return j;
+  } finally {
+    if (!p && provider instanceof WayuProvider) provider.close();
   }
-  delete j.progress.current;
-  if (s.get(j.id)?.cancel) j.status = "cancelled";
-  j.stage = "generated";
-  s.update(j);
-  return j;
 }
 export async function render(s: Store, j: Job) {
   const a: Record<string, Buffer> = {};
@@ -91,6 +92,15 @@ export async function render(s: Store, j: Job) {
   } else fs.writeFileSync(out, all);
   j.output = out;
   if (j.snapshot.export.destination) {
+    if (
+      !j.snapshot.export.overwrite &&
+      fs.existsSync(j.snapshot.export.destination)
+    )
+      throw new Error(
+        `Destination already exists: ${j.snapshot.export.destination}`,
+      );
+    j.stage = "publish";
+    s.update(j);
     const destination = j.snapshot.export.destination;
     const temp = path.join(
       path.dirname(destination),
@@ -112,12 +122,31 @@ export async function render(s: Store, j: Job) {
   s.update(j);
   return j;
 }
-export async function runJob(
-  s: Store,
-  j: Job,
-  p: Provider = new WayuProvider(),
-) {
+function filesEqual(first: string, second: string): boolean {
+  try {
+    return fs.readFileSync(first).equals(fs.readFileSync(second));
+  } catch {
+    return false;
+  }
+}
+export async function runJob(s: Store, j: Job, p?: Provider) {
+  if (
+    j.status === "running" &&
+    j.stage === "publish" &&
+    j.output &&
+    j.snapshot.export.destination
+  ) {
+    const destination = j.snapshot.export.destination;
+    if (filesEqual(destination, j.output)) {
+      j.status = "completed";
+      j.stage = "done";
+      delete j.error;
+      s.update(j);
+      return;
+    }
+  }
   j.status = "running";
+  delete j.error;
   s.update(j);
   try {
     await generate(s, j, p);
@@ -142,6 +171,17 @@ export function readiness() {
     { encoding: "utf8" },
   );
   const ffmpeg = spawnSync("ffmpeg", ["-version"]);
+  const cached =
+    python.status === 0
+      ? spawnSync(
+          pythonCommand,
+          [
+            "-c",
+            `from huggingface_hub import snapshot_download; snapshot_download(repo_id='wayu-ai/wayu-paxa-tts-edge', revision='${MODEL_REVISION}', local_files_only=True)`,
+          ],
+          { encoding: "utf8" },
+        ).status === 0
+      : null;
   return {
     node: process.versions.node,
     python: python.status === 0,
@@ -154,6 +194,10 @@ export function readiness() {
           "Python dependencies unavailable",
     ffmpeg: ffmpeg.status === 0,
     voices: VOICES,
-    model: "downloaded on first synthesis if not already cached",
+    modelCached: cached,
+    modelAction:
+      cached === false
+        ? "Model weights download on first synthesis; network access is required"
+        : undefined,
   };
 }

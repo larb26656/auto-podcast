@@ -4,13 +4,13 @@
 
 **Blocked by:** 03: Submit and inspect background jobs; 04: Reuse clips and regenerate selected speech.
 
-**Status:** claimed
+**Status:** resolved
 
-## Implementation status
+## Answer
 
-Work is in progress; the acceptance criteria below are not all verified.
+Cancellation is checked between clips; process-kill integration tests verify worker recovery and cache reuse.
 
-- [ ] A queued or running job can be cancelled; a running synthesis finishes its current clip before cancellation takes effect.
-- [ ] An interrupted job is recovered when the worker restarts, reuses valid completed assets, and eventually reports its outcome.
-- [ ] Invalid inputs and synthesis failures report actionable errors rather than retrying indefinitely.
-- [ ] Tests exercise cancellation, worker interruption and recovery, including reuse of completed clips.
+- [x] A queued or running job can be cancelled; a running synthesis finishes its current clip before cancellation takes effect.
+- [x] An interrupted job is recovered when the worker restarts, reuses valid completed assets, and eventually reports its outcome.
+- [x] Invalid inputs and synthesis failures report actionable errors rather than retrying indefinitely.
+- [x] Tests exercise cancellation, worker interruption and recovery, including reuse of completed clips.

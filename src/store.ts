@@ -31,7 +31,7 @@ export class Store {
     fs.mkdirSync(path.join(dir, "cache"), { recursive: true });
     this.db = new DatabaseSync(path.join(dir, "jobs.sqlite"));
     this.db.exec(
-      "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS jobs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL)",
+      "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL)",
     );
     this.db.exec("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY)");
     this.db.exec("BEGIN IMMEDIATE");
@@ -124,9 +124,11 @@ export class Store {
       db.exec("PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
       this.lockDb = db;
       return 1;
-    } catch {
+    } catch (error: any) {
       db.close();
-      return undefined;
+      if ((error.errcode & 255) === 5 || (error.errcode & 255) === 6)
+        return undefined;
+      throw error;
     }
   }
   release(_token: number) {

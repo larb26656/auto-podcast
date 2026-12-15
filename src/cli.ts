@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { fork } from "node:child_process";
 import {
   compile,
   Store,
@@ -25,6 +25,14 @@ const store = new Store();
 async function main() {
   if (cmd === "worker") {
     let fd = store.claim();
+    if (process.send) {
+      await new Promise<void>((resolve, reject) =>
+        process.send!({ ready: true }, (error) =>
+          error ? reject(error) : resolve(),
+        ),
+      );
+      process.disconnect?.();
+    }
     for (let i = 0; fd === undefined && i < 20; i++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       fd = store.claim();
@@ -63,7 +71,11 @@ async function main() {
   }
   try {
     if (cmd === "voices") return out({ voices: VOICES });
-    if (cmd === "readiness") return out(readiness());
+    if (cmd === "readiness") {
+      const state = readiness();
+      if (!state.python || !state.ffmpeg) process.exitCode = 1;
+      return out(state);
+    }
     if (cmd === "compile") {
       const file = a[1];
       return out(compile(fs.readFileSync(file, "utf8"), { file }));
@@ -81,6 +93,15 @@ async function main() {
           assets: assets ? JSON.parse(fs.readFileSync(assets, "utf8")) : {},
           created: Date.now(),
         };
+      if (
+        !["wav", "mp3"].includes(val("--format") ?? j.snapshot.export?.format)
+      )
+        throw new Error("format must be wav or mp3");
+      if (
+        typeof j.snapshot.export?.overwrite !== "boolean" &&
+        j.snapshot.export?.overwrite !== undefined
+      )
+        throw new Error("overwrite must be a boolean");
       if (val("--format")) {
         const format = val("--format");
         if (format !== "wav" && format !== "mp3")
@@ -125,13 +146,21 @@ async function main() {
         };
       store.add(j);
       try {
-        const w = spawn(process.execPath, [process.argv[1], "worker"], {
+        const w = fork(process.argv[1], ["worker"], {
           detached: true,
           stdio: "ignore",
         });
         await new Promise<void>((resolve, reject) => {
-          w.once("spawn", resolve);
+          let acknowledged = false;
+          w.once("message", () => {
+            acknowledged = true;
+            resolve();
+          });
           w.once("error", reject);
+          w.once("exit", (code) => {
+            if (!acknowledged)
+              reject(new Error(`worker exited during startup (code ${code})`));
+          });
         });
         w.unref();
         return out({ jobId: j.id, status: "queued" });
