@@ -1,40 +1,93 @@
-# Async dialogue pipeline
+# Wayu dialogue pipeline
 
-Compile YAML dialogue, generate local Thai speech with Wayu, and export a WAV or MP3. Jobs and clips are retained in `$WAYU_DATA_DIR` or `~/.wayu-dialogue`.
+Turn a YAML script into local Thai speech with the Wayu model, then assemble it into a WAV or MP3. Submission runs asynchronously; jobs and cached speech clips live in `$WAYU_DATA_DIR`, or `~/.wayu-dialogue` by default.
 
-## Setup
+## Prerequisites and installation
 
-Node.js 24 or newer, Python 3.12, FFmpeg and uv are required. Install dependencies and build:
+You need Node.js 24 or newer, Python 3.12, [uv](https://docs.astral.sh/uv/), Git, and FFmpeg on your PATH (with `libmp3lame` for MP3 output). The first synthesis also needs network access to download the pinned model weights. From the repository root:
 
 ```sh
 npm ci
 uv sync --locked --index https://download.pytorch.org/whl/cpu --default-index https://pypi.org/simple
-npm test
+npm run build
+node dist/cli.js readiness --json
 ```
 
-The first Wayu synthesis downloads model weights. `WAYU_PYTHON` can point to another Python interpreter with the locked dependencies. `readiness` checks imports and FFmpeg.
+The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks Python imports, FFmpeg and whether the model is cached; it does not perform synthesis. Run `npm test` for the ordinary test suite; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
+
+## Write a dialogue
+
+Save this as `dialogue.yml`:
 
 ```yaml
 version: 1
+seed: 42
 speakers:
-  host: {provider: wayu, voice: m_young_clear, speed: 1}
+  host:
+    provider: wayu
+    voice: m_young_clear
+    speed: 1.0
+  guest:
+    provider: wayu
+    voice: f_young_warm
+    speed: 0.9
 script:
-  - {type: speech, id: greeting, speaker: host, text: สวัสดีครับ}
-  - {type: silence, id: pause, durationMs: 250}
+  - type: speech
+    id: greeting
+    speaker: host
+    text: "สวัสดีครับ ยินดีต้อนรับสู่รายการ"
+  - type: silence
+    id: pause
+    durationMs: 500
+  - type: speech
+    id: reply
+    speaker: guest
+    text: "สวัสดีค่ะ ยินดีที่ได้มาพูดคุยกัน"
+export:
+  format: mp3
+  destination: dialogue.mp3
+  overwrite: false
 ```
+
+List the available voice IDs with `node dist/cli.js voices --json`. Each speaker requires `provider: wayu`, a listed voice, and a numeric speed from 0.5 to 2 inclusive; 1 is normal speed. Each entry needs a unique non-empty ID. Speech references a speaker and non-empty text; silence uses an integer `durationMs` from 0 to 600000. The optional integer top-level seed defaults to 0; a speech entry can override its derived seed with its own integer `seed`. Seeds reduce variation but do not guarantee identical audio across environments.
+
+The export block is optional: format defaults to `wav`, and without a destination the file remains in the job directory. Relative destination paths resolve against the current working directory. CLI `--format` and `--output` override the YAML settings; `--overwrite` permits replacing an existing destination.
+
+## Create an MP3
 
 ```sh
-node dist/cli.js voices --json
 node dist/cli.js compile dialogue.yml --json
 node dist/cli.js submit dialogue.yml --format mp3 --output dialogue.mp3 --json
-node dist/cli.js status JOB_ID --json
-node dist/cli.js cancel JOB_ID --json
-node dist/cli.js list --json
-node dist/cli.js cache --json
-node dist/cli.js clean --cache --json
-node dist/cli.js clean --jobs --json
 ```
 
-Submission snapshots the script and starts a detached worker. `--overwrite` permits replacing an existing destination. The `generate` command stops after synthesis; `render` accepts a compiled snapshot and a JSON mapping of clip IDs to the matching cached WAV paths reported by generation via `--assets`. These stage interfaces are provisional. Set `WAYU_SMOKE=1` when running the tests to exercise real model synthesis and compare the voice catalogue with the pinned model revision.
+`compile` validates the script and prints its compiled snapshot. `submit` snapshots it, queues the job and starts a detached worker; its response contains a `jobId`, not the finished audio. Replace `JOB_ID` below with that value:
 
-The model weights are [CC-BY-NC-4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge), requiring attribution and prohibiting commercial use. The inference code is Apache-2.0. Seeds reduce variation but do not guarantee identical output across environments. Cache files contain generated speech and should be treated as potentially sensitive.
+```sh
+node dist/cli.js status JOB_ID --json
+```
+
+Check until `status` is `completed`, `failed`, or `cancelled`. Status includes the stage, completed and total speech clips, and, on failure, an error with its stage and message. On completion, `output` is the generated file under the data directory; the requested destination is also published when specified. Jobs use a single worker and queued jobs are processed in order. Interrupted work can be recovered by starting `node dist/cli.js worker`; cached clips can be reused. Cancellation is requested with `cancel` and is checked between clips, so it may not stop a synthesis already in progress.
+
+## Other commands
+
+```sh
+node dist/cli.js list --json             # list jobs
+node dist/cli.js cancel JOB_ID --json    # request cancellation
+node dist/cli.js cache --json            # cache file count and size
+node dist/cli.js clean --cache --json    # remove cached clips
+node dist/cli.js clean --jobs --json     # remove job records and stored outputs
+```
+
+Cleaning is refused while a worker is active. The provisional `generate dialogue.yml --json` command queues synthesis without rendering. For the provisional `render` command, save a compiled snapshot and a JSON object mapping speech IDs to the matching cached WAV paths from the generation job's `assets`, then run `node dist/cli.js render snapshot.json --assets assets.json --format mp3 --output dialogue.mp3`. Rendering requires all speech assets.
+
+## Troubleshooting
+
+- Run `readiness --json` and inspect `pythonError` or `ffmpeg` if dependencies are unavailable. Install the locked Python environment and ensure FFmpeg is on PATH. A false `modelCached` means the first synthesis needs network access.
+- Run `compile` first for YAML and validation diagnostics, which may include a file, line and column. Check voice IDs, speaker references, unique clip IDs and speed ranges.
+- Inspect `status JOB_ID --json` for a failed job's stage and error. If worker startup fails, run `node dist/cli.js worker` manually; it also processes queued or interrupted jobs.
+- If publishing reports that the destination exists, choose another path or explicitly use `--overwrite`. Ensure the destination directory exists and is writable.
+- Cached clips contain generated speech and may be sensitive. Use `clean --cache` when they are no longer needed; `clean --jobs` also removes stored job output files.
+
+## Licensing
+
+The Wayu model weights are [CC BY-NC 4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge), requiring attribution and prohibiting commercial use. The Wayu inference code is Apache-2.0. The package declares the ISC license in `package.json`; check the applicable licenses before use or distribution.
