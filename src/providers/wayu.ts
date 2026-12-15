@@ -6,7 +6,6 @@ import {
 } from "node:child_process";
 import readline from "node:readline";
 import type { Speech } from "../compiler";
-import { DeterministicProvider } from "./deterministic";
 import type { Provider, ProviderDefinition } from "./types";
 
 export const VOICES = [
@@ -133,13 +132,11 @@ export class WayuProvider implements Provider {
 	}
 }
 
-export function wayuDefinition(test: boolean): ProviderDefinition {
+export function wayuDefinition(): ProviderDefinition {
 	return {
 		voices: () => VOICES.map((id) => ({ id, name: id.replaceAll("_", " ") })),
-		cacheIdentity: test
-			? "deterministic-wayu-v1"
-			: `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`,
-		create: () => (test ? new DeterministicProvider() : new WayuProvider()),
+		cacheIdentity: `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`,
+		create: () => new WayuProvider(),
 		readiness: () => {
 			const python =
 				process.env.WAYU_PYTHON ||
@@ -150,7 +147,7 @@ export function wayuDefinition(test: boolean): ProviderDefinition {
 				{ encoding: "utf8" },
 			);
 			return {
-				ready: test || result.status === 0,
+				ready: result.status === 0,
 				message:
 					result.status === 0
 						? undefined

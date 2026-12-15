@@ -36,11 +36,7 @@ export function providers(
 	registry: Registry,
 ) {
 	return execute(command, registry, ({ out, registry }) => {
-		const available = Object.fromEntries(
-			Object.entries(registry).filter(
-				([name]) => name !== "deterministic-test",
-			),
-		);
+		const available = registry;
 		if (!name) return out({ providers: Object.keys(available) });
 
 		if (!Object.hasOwn(available, name))

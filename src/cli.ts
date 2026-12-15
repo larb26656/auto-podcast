@@ -72,11 +72,11 @@ function createProgram(app: Application) {
 	return program;
 }
 
-async function main() {
+export async function main(createRegistry = registry) {
 	let workError: unknown;
 	let app: Application | undefined;
 	try {
-		app = new Application(await registry());
+		app = new Application(await createRegistry());
 		const program = createProgram(app);
 		await program.parseAsync(process.argv);
 	} catch (error) {
@@ -112,4 +112,4 @@ async function main() {
 		process.exitCode = 2;
 	}
 }
-void main();
+if (require.main === module) void main();

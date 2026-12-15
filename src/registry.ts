@@ -1,13 +1,24 @@
-import type { Registry } from "./providers/types";
+import type { ProviderDefinition, Registry } from "./providers/types";
 export type { Voice, ProviderDefinition, Registry } from "./providers/types";
 
 export async function composeRegistry(
-	definitions: Registry,
+	definitions: Record<
+		string,
+		| ProviderDefinition
+		| (Omit<ProviderDefinition, "create" | "instance"> & {
+				instance: NonNullable<ProviderDefinition["instance"]>;
+		  })
+	>,
 ): Promise<Registry> {
 	const composed: Registry = Object.create(null);
 	try {
 		for (const [name, definition] of Object.entries(definitions)) {
-			const instance = definition.create();
+			const instance =
+				definition.instance ??
+				("create" in definition ? definition.create() : undefined);
+
+			if (!instance) throw new Error(`Provider ${name} has no instance`);
+
 			composed[name] = { ...definition, instance, create: () => instance };
 		}
 		return composed;

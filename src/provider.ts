@@ -1,5 +1,4 @@
 export type { Provider } from "./providers/types";
-export { DeterministicProvider } from "./providers/deterministic";
 export {
 	WayuProvider,
 	VOICES,
