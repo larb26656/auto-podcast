@@ -16,9 +16,11 @@ test("readiness reports the composed Wayu status and voice catalogue", async () 
 	});
 	try {
 		const state = readiness(providers);
-		assert.equal(state.python, false);
-		assert.equal(state.pythonError, "Custom provider is unavailable");
-		assert.deepEqual(state.voices, ["custom-voice"]);
+		assert.equal(state.providers.wayu.ready, false);
+		assert.equal(
+			state.providers.wayu.message,
+			"Custom provider is unavailable",
+		);
 	} finally {
 		await closeRegistry(providers);
 	}

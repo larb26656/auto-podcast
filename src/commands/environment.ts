@@ -19,7 +19,11 @@ export function checkReadiness(
 ) {
 	return execute(command, registry, ({ out, registry }) => {
 		const state = readiness(registry);
-		if (!state.python || !state.ffmpeg) process.exitCode = 1;
+		if (
+			!Object.values(state.providers).every((provider) => provider.ready) ||
+			!state.ffmpeg
+		)
+			process.exitCode = 1;
 
 		return out(state);
 	});

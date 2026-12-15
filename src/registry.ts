@@ -1,31 +1,5 @@
-import { wayuDefinition } from "./providers/wayu";
-import { DeterministicProvider } from "./providers/deterministic";
 import type { Registry } from "./providers/types";
-
 export type { Voice, ProviderDefinition, Registry } from "./providers/types";
-
-export async function registry(
-	options: { includeTestProviders?: boolean } = {},
-): Promise<Registry> {
-	return composeRegistry(providerDefinitions(options));
-}
-
-/** Legacy definitions are also exposed for callers that supply test providers. */
-export function providerDefinitions(
-	options: { includeTestProviders?: boolean } = {},
-): Registry {
-	const test = process.env.WAYU_TEST_PROVIDER === "1";
-	const definitions: Registry = { wayu: wayuDefinition(test) };
-	if (test && options.includeTestProviders !== false)
-		definitions["deterministic-test"] = {
-			voices: () => [{ id: "test", name: "Test voice" }],
-			cacheIdentity: "deterministic-test-v1",
-			create: () => new DeterministicProvider(),
-			readiness: () => ({ ready: true }),
-		};
-
-	return definitions;
-}
 
 export async function composeRegistry(
 	definitions: Registry,

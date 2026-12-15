@@ -43,7 +43,7 @@ test("killed worker recovers the interrupted job and retains completed cache", {
 	const log = path.join(dir, "provider.log");
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_PROVIDER: "1",
 		WAYU_TEST_DELAY_MS: "800",
 		WAYU_TEST_LOG: log,
@@ -106,7 +106,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 	const log = path.join(dir, "provider.log");
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_PROVIDER: "1",
 		WAYU_TEST_DELAY_MS: "120",
 		WAYU_TEST_LOG: log,
@@ -201,7 +201,7 @@ test("failed worker initialization reports the saved job ID", {
 	);
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_PROVIDER: "1",
 		NODE_OPTIONS: `--require=${preload}`,
 	};
@@ -222,7 +222,7 @@ test("queued cancellation is persisted without starting synthesis", {
 	const log = path.join(dir, "provider.log");
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_PROVIDER: "1",
 		WAYU_TEST_LOG: log,
 	};

@@ -6,8 +6,7 @@ import { compileFile, renderFile } from "./commands/dialogue";
 import { cache, clean } from "./commands/storage";
 import { voices, checkReadiness, providers } from "./commands/environment";
 
-import { registry } from "./registry";
-import { Application } from "./application";
+import { Application, registry } from "./application";
 
 function createProgram(app: Application) {
 	const providersRegistry = app.providers;

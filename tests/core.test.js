@@ -263,7 +263,7 @@ test("CLI submits a snapshot and completes asynchronously across processes", {
 	);
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: path.join(dir, "data"),
+		AUTO_PODCAST_DATA_DIR: path.join(dir, "data"),
 		WAYU_TEST_PROVIDER: "1",
 	};
 	const cli = path.resolve(__dirname, "../dist/cli.js");
@@ -308,10 +308,22 @@ test("cache keys preserve reorder and isolate changed text or seed", () => {
 	const changed = src(
 		"[{type: speech, id: x, speaker: a, text: changed}, {type: speech, id: y, speaker: a, text: world, seed: 99}]",
 	);
-	assert.equal(c.key(a.entries[0]), c.key(b.entries[1]));
-	assert.equal(c.key(a.entries[1]), c.key(b.entries[0]));
-	assert.notEqual(c.key(a.entries[0]), c.key(changed.entries[0]));
-	assert.notEqual(c.key(a.entries[1]), c.key(changed.entries[1]));
+	assert.equal(
+		c.key(a.entries[0], "revision"),
+		c.key(b.entries[1], "revision"),
+	);
+	assert.equal(
+		c.key(a.entries[1], "revision"),
+		c.key(b.entries[0], "revision"),
+	);
+	assert.notEqual(
+		c.key(a.entries[0], "revision"),
+		c.key(changed.entries[0], "revision"),
+	);
+	assert.notEqual(
+		c.key(a.entries[1], "revision"),
+		c.key(changed.entries[1], "revision"),
+	);
 });
 
 test("worker restart recovers a running job and reuses completed cache", async () => {
@@ -360,7 +372,7 @@ test("generation assets can be rendered separately and cleaned explicitly", {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-stages-"));
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: path.join(dir, "data"),
+		AUTO_PODCAST_DATA_DIR: path.join(dir, "data"),
 		WAYU_TEST_PROVIDER: "1",
 	};
 	const cli = path.resolve(__dirname, "../dist/cli.js");
@@ -526,12 +538,12 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 	assert.equal(retry.status, "completed");
 	assert.deepEqual(calls, ["y"]);
 	assert.notEqual(
-		c.key(snapshot.entries[0]),
-		c.key({ ...snapshot.entries[0], voice: "f_mid_warm" }),
+		c.key(snapshot.entries[0], "revision"),
+		c.key({ ...snapshot.entries[0], voice: "f_mid_warm" }, "revision"),
 	);
 	assert.notEqual(
-		c.key(snapshot.entries[0]),
-		c.key({ ...snapshot.entries[0], speed: 1.2 }),
+		c.key(snapshot.entries[0], "revision"),
+		c.key({ ...snapshot.entries[0], speed: 1.2 }, "revision"),
 	);
 });
 
@@ -831,7 +843,7 @@ test("render rejects a cached asset from a different synthesis identity", async 
 		{ registry: testRegistry() },
 	);
 	const entry = snapshot.entries[0];
-	store.put(entry, c.wav(Buffer.from([2, 0])));
+	store.put(entry, c.wav(Buffer.from([2, 0])), "old-revision");
 	const job = {
 		id: "old-identity",
 		status: "running",
@@ -839,7 +851,7 @@ test("render rejects a cached asset from a different synthesis identity", async 
 		progress: { completed: 1, total: 1 },
 		snapshot,
 		created: Date.now(),
-		assets: { x: store.cachePath(entry) },
+		assets: { x: store.cachePath(entry, "old-revision") },
 	};
 	store.add(job);
 	await assert.rejects(c.render(store, job, providers), /does not match/);
@@ -867,7 +879,7 @@ test("preflight reports unknown and unready providers together without publishin
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: a, text: world}]",
 		{ registry: testRegistry() },
 	);
-	delete snapshot.entries[0].provider;
+
 	snapshot.entries[1].provider = "missing";
 	const job = {
 		id: "blocked",
@@ -1195,4 +1207,41 @@ test("compiler accepts catalogue data and collection loads only referenced provi
 					d.line,
 			),
 	);
+});
+
+test("snapshots without providers fail clearly before synthesis", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "old-snapshot-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+		{ registry: testRegistry() },
+	);
+	delete snapshot.entries[0].provider;
+	const job = {
+		id: "old",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, testRegistry());
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /missing a provider; recompile/);
+	await assert.rejects(
+		c.render(store, job, testRegistry()),
+		/missing a provider; recompile/,
+	);
+});
+
+test("legacy data is neither imported nor deleted", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-data-"));
+	const old = path.join(dir, "jobs.json");
+	fs.writeFileSync(old, JSON.stringify([{ id: "old" }]));
+	const store = new c.Store(dir);
+	assert.deepEqual(store.jobs, []);
+	store.clearJobs();
+	assert.equal(fs.readFileSync(old, "utf8"), '[{"id":"old"}]');
 });

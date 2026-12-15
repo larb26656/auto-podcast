@@ -12,8 +12,8 @@ const { wav } = require("../dist/audio/wav");
 
 test("shutdown drains active work, leaves queued work, and closes the shared provider before releasing the lock", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-lifecycle-"));
-	const previous = process.env.WAYU_DATA_DIR;
-	process.env.WAYU_DATA_DIR = dir;
+	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const store = new Store(dir);
 	const events = [];
 	let started;
@@ -70,14 +70,14 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 		next.release(token);
 	} finally {
 		finish();
-		process.env.WAYU_DATA_DIR = previous;
+		process.env.AUTO_PODCAST_DATA_DIR = previous;
 	}
 });
 
 test("worker reuses one provider across jobs and closes it after both complete", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-reuse-"));
-	const previous = process.env.WAYU_DATA_DIR;
-	process.env.WAYU_DATA_DIR = dir;
+	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const store = new Store(dir);
 	const events = [];
 	let created = 0;
@@ -120,14 +120,14 @@ test("worker reuses one provider across jobs and closes it after both complete",
 		assert.deepEqual(events, ["first", "second", "close"]);
 		assert.equal(store.get("second").status, "completed");
 	} finally {
-		process.env.WAYU_DATA_DIR = previous;
+		process.env.AUTO_PODCAST_DATA_DIR = previous;
 	}
 });
 
 test("worker reports work and all cleanup failures while releasing its lock", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-errors-"));
-	const previous = process.env.WAYU_DATA_DIR;
-	process.env.WAYU_DATA_DIR = dir;
+	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const events = [];
 	const definition = (name) => ({
 		voices: () => [],
@@ -184,14 +184,14 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		next.release(token);
 	} finally {
 		Object.defineProperty(Store.prototype, "jobs", descriptor);
-		process.env.WAYU_DATA_DIR = previous;
+		process.env.AUTO_PODCAST_DATA_DIR = previous;
 	}
 });
 
 test("worker keeps its lock and handles repeated signals while providers close", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-close-signal-"));
-	const previous = process.env.WAYU_DATA_DIR;
-	process.env.WAYU_DATA_DIR = dir;
+	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	let finish, started;
 	const closing = new Promise((resolve) => {
 		started = resolve;
@@ -229,6 +229,6 @@ test("worker keeps its lock and handles repeated signals while providers close",
 		next.release(token);
 	} finally {
 		finish();
-		process.env.WAYU_DATA_DIR = previous;
+		process.env.AUTO_PODCAST_DATA_DIR = previous;
 	}
 });

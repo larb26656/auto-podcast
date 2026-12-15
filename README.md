@@ -1,6 +1,6 @@
-# Wayu dialogue pipeline
+# auto-podcast
 
-Turn a YAML script into local Thai speech with the Wayu model, then assemble it into a WAV or MP3. Submission runs asynchronously; jobs and cached speech clips live in `$WAYU_DATA_DIR`, or `~/.wayu-dialogue` by default.
+Turn a YAML script into local Thai speech with the Wayu model, then assemble it into a WAV or MP3. Submission runs asynchronously; jobs and cached speech clips live in `$AUTO_PODCAST_DATA_DIR`, or `~/.auto-podcast` by default.
 
 ## Prerequisites and installation
 
@@ -13,7 +13,7 @@ npm run build
 node dist/cli.js readiness --json
 ```
 
-The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks Python imports, FFmpeg and whether the model is cached; it does not perform synthesis. Run `npm test` for the ordinary test suite; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
+The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks provider dependencies and FFmpeg; it does not perform synthesis. Run `npm test` for the ordinary test suite; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
 
 ## Write a dialogue
 
@@ -123,3 +123,7 @@ no padding is required at the end of a file. TypeScript 6 is used because the
 ESLint TypeScript parser's supported peer range does not yet include 7.
 
 Provider instances are composed once for each CLI application. A worker reuses them across jobs and, on shutdown, finishes its active job, closes every provider, then releases its worker lock. Compilation can also accept preloaded catalogue data; the CLI collects catalogues only for providers referenced by speakers and reports catalogue failures with source locations.
+
+## Breaking changes
+
+New jobs and speech clips use `AUTO_PODCAST_DATA_DIR` or `~/.auto-podcast`. Previous `WAYU_DATA_DIR` and `~/.wayu-dialogue` data are neither read nor migrated or deleted. Recompile old snapshots that lack an explicit provider. Cached clips are regenerated with provider-specific identities. Readiness JSON now reports each provider under `providers` instead of Wayu-specific top-level fields. `voices` remains a compatibility alias for the Wayu voice catalogue; prefer `providers wayu`. `WAYU_PYTHON` configures the Wayu provider.

@@ -39,7 +39,7 @@ test("argument and option errors retain JSON diagnostics and exit code 2", () =>
 
 test("compile and job management accept parsed options and retain JSON output", () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-cli-"));
-	const env = { ...process.env, WAYU_DATA_DIR: dir };
+	const env = { ...process.env, AUTO_PODCAST_DATA_DIR: dir };
 	const run = (...args) =>
 		spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8" });
 	const source = path.join(dir, "dialogue.yml");
@@ -71,7 +71,7 @@ test("compile and job management accept parsed options and retain JSON output", 
 test("command handlers preserve diagnostic errors and clean options", () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-handlers-"));
 	try {
-		const env = { ...process.env, WAYU_DATA_DIR: dir };
+		const env = { ...process.env, AUTO_PODCAST_DATA_DIR: dir };
 		const run = (...args) =>
 			spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8" });
 		for (const args of [["clean"], ["cancel", "missing"]]) {
@@ -149,7 +149,7 @@ test("unavailable voice catalogues return clear JSON diagnostics", () => {
 		const preload = path.join(dir, "preload.js");
 		fs.writeFileSync(
 			preload,
-			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/application.js"))});
 const original = registry.registry;
 registry.registry = async (...args) => {
   const providers = await original(...args);
@@ -181,7 +181,7 @@ test("readiness reflects explicitly configured deterministic provider", () => {
 		},
 		encoding: "utf8",
 	});
-	assert.equal(JSON.parse(result.stdout).python, true);
+	assert.equal(JSON.parse(result.stdout).providers.wayu.ready, true);
 });
 
 test("CLI reports both command and provider cleanup failures", () => {
@@ -190,7 +190,7 @@ test("CLI reports both command and provider cleanup failures", () => {
 		const preload = path.join(dir, "preload.js");
 		fs.writeFileSync(
 			preload,
-			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/application.js"))});
 const original = registry.registry;
 registry.registry = async (...args) => {
  const providers = await original(...args);
