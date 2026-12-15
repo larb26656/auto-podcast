@@ -43,3 +43,24 @@ test('compile and job management accept parsed options and retain JSON output', 
   assert.match(JSON.parse(missing.stdout).diagnostics[0].message, /job not found/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('command handlers preserve diagnostic errors and clean options', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wayu-handlers-'));
+  try {
+    const env = { ...process.env, WAYU_DATA_DIR: dir };
+    const run = (...args) => spawnSync(process.execPath, [cli, ...args], { env, encoding: 'utf8' });
+    for (const args of [['clean'], ['cancel', 'missing']]) {
+      const result = run('--json', ...args);
+      assert.equal(result.status, 2, result.stdout);
+      assert.match(JSON.parse(result.stdout).diagnostics[0].message, args[0] === 'clean' ? /Specify --cache or --jobs/ : /job not found/);
+    }
+    const snapshot = path.join(dir, 'snapshot.json');
+    fs.writeFileSync(snapshot, JSON.stringify({ export: { format: 'ogg' } }));
+    const render = run('render', snapshot, '--json');
+    assert.equal(render.status, 2, render.stdout);
+    assert.match(JSON.parse(render.stdout).diagnostics[0].message, /format must be wav or mp3/);
+    assert.equal(run('clean', '--cache', '--json').status, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
