@@ -171,3 +171,15 @@ registry.registry = (...args) => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("readiness reflects explicitly configured deterministic provider", () => {
+	const result = spawnSync(process.execPath, [cli, "readiness", "--json"], {
+		env: {
+			...process.env,
+			WAYU_TEST_PROVIDER: "1",
+			WAYU_PYTHON: "/missing/python",
+		},
+		encoding: "utf8",
+	});
+	assert.equal(JSON.parse(result.stdout).python, true);
+});

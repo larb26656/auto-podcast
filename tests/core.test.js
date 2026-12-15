@@ -546,7 +546,7 @@ test("mixed-provider dialogue routes and renders each speaker", async () => {
 	}
 });
 
-test("registry versions isolate caches and resources close after jobs", async () => {
+test("registry versions isolate caches and resources close at shutdown", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "registry-"));
 	const store = new c.Store(dir);
 	const snapshot = c.compile(
@@ -582,11 +582,13 @@ test("registry versions isolate caches and resources close after jobs", async ()
 			created: Date.now(),
 		};
 		store.add(job);
-		await c.runJob(store, job, { wayu: definition(version) });
+		const providers = c.composeRegistry({ wayu: definition(version) });
+		await c.runJob(store, job, providers);
+		await c.closeRegistry(providers);
 		assert.equal(job.status, "completed", job.error?.message);
 	}
 	assert.equal(calls, 2);
-	assert.equal(closed, 2);
+	assert.equal(closed, 3);
 });
 
 test("provider catalogue errors retain source diagnostics", () => {
@@ -662,8 +664,11 @@ test("registry provider closes after synthesis fails", async () => {
 		created: Date.now(),
 	};
 	store.add(job);
-	await c.runJob(store, job, { wayu: definition });
+	const providers = c.composeRegistry({ wayu: definition });
+	await c.runJob(store, job, providers);
 	assert.equal(job.status, "failed");
+	assert.equal(closed, false);
+	await c.closeRegistry(providers);
 	assert.equal(closed, true);
 });
 
@@ -769,24 +774,26 @@ test("all instantiated providers close when one close fails", async () => {
 		fs.mkdtempSync(path.join(os.tmpdir(), "close-all-")),
 	);
 	const closed = [];
-	const providers = Object.fromEntries(
-		["first", "second"].map((name) => [
-			name,
-			{
-				cacheIdentity: name,
-				voices: () => [{ id: "voice", name: "Voice" }],
-				readiness: () => ({ ready: true }),
-				create: () => ({
-					async synthesize(entry) {
-						return new c.DeterministicProvider().synthesize(entry);
-					},
-					close() {
-						closed.push(name);
-						if (name === "first") throw Error("close failed");
-					},
-				}),
-			},
-		]),
+	const providers = c.composeRegistry(
+		Object.fromEntries(
+			["first", "second"].map((name) => [
+				name,
+				{
+					cacheIdentity: name,
+					voices: () => [{ id: "voice", name: "Voice" }],
+					readiness: () => ({ ready: true }),
+					create: () => ({
+						async synthesize(entry) {
+							return new c.DeterministicProvider().synthesize(entry);
+						},
+						close() {
+							closed.push(name);
+							if (name === "first") throw Error("close failed");
+						},
+					}),
+				},
+			]),
+		),
 	);
 	const snapshot = c.compile(
 		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]",
@@ -802,9 +809,9 @@ test("all instantiated providers close when one close fails", async () => {
 	};
 	store.add(job);
 	await c.runJob(store, job, providers);
+	assert.equal(job.status, "completed");
+	await assert.rejects(c.closeRegistry(providers), /close failed/);
 	assert.deepEqual(closed, ["first", "second"]);
-	assert.equal(job.status, "failed");
-	assert.match(job.error.message, /close failed/);
 });
 
 test("mixed providers route distinct audio and close on cancellation", async () => {
@@ -813,26 +820,28 @@ test("mixed providers route distinct audio and close on cancellation", async () 
 	);
 	const closed = [],
 		calls = [];
-	const providers = Object.fromEntries(
-		["first", "second"].map((name, i) => [
-			name,
-			{
-				cacheIdentity: name,
-				voices: () => [{ id: "voice", name: "Voice" }],
-				readiness: () => ({ ready: true }),
-				create: () => ({
-					async synthesize(entry) {
-						calls.push([name, entry.id]);
-						if (entry.id === "y") store.cancel("mixed");
+	const providers = c.composeRegistry(
+		Object.fromEntries(
+			["first", "second"].map((name, i) => [
+				name,
+				{
+					cacheIdentity: name,
+					voices: () => [{ id: "voice", name: "Voice" }],
+					readiness: () => ({ ready: true }),
+					create: () => ({
+						async synthesize(entry) {
+							calls.push([name, entry.id]);
+							if (entry.id === "y") store.cancel("mixed");
 
-						return c.wav(Buffer.from([i + 1, 0]));
-					},
-					close() {
-						closed.push(name);
-					},
-				}),
-			},
-		]),
+							return c.wav(Buffer.from([i + 1, 0]));
+						},
+						close() {
+							closed.push(name);
+						},
+					}),
+				},
+			]),
+		),
 	);
 	const snapshot = c.compile(
 		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: same}, {type: speech, id: y, speaker: b, text: same}, {type: speech, id: z, speaker: a, text: skipped}]",
@@ -853,6 +862,8 @@ test("mixed providers route distinct audio and close on cancellation", async () 
 		["first", "x"],
 		["second", "y"],
 	]);
+	assert.deepEqual(closed, []);
+	await c.closeRegistry(providers);
 	assert.deepEqual(closed, ["first", "second"]);
 	assert.deepEqual(
 		c.pcmData(fs.readFileSync(job.assets.x)),
@@ -942,15 +953,68 @@ test("synthesis error remains visible when cleanup also fails", async () => {
 		created: Date.now(),
 	};
 	store.add(job);
-	await c.runJob(store, job, {
-		async synthesize() {
-			throw Error("synthesis failed");
-		},
-		close() {
-			throw Error("cleanup failed");
+	const providers = c.composeRegistry({
+		wayu: {
+			cacheIdentity: "failed",
+			voices: () => [],
+			readiness: () => ({ ready: true }),
+			create: () => ({
+				async synthesize() {
+					throw Error("synthesis failed");
+				},
+				close() {
+					throw Error("cleanup failed");
+				},
+			}),
 		},
 	});
+	await c.runJob(store, job, providers);
 	assert.equal(job.status, "failed");
 	assert.match(job.error.message, /synthesis failed/);
-	assert.match(job.error.message, /cleanup failed/);
+	await assert.rejects(c.closeRegistry(providers), /cleanup failed/);
+});
+
+test("application registry keeps providers alive across jobs until shutdown", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "app-provider-")),
+	);
+	let created = 0,
+		closed = 0;
+	const providers = c.composeRegistry({
+		wayu: {
+			voices: () => [{ id: "voice", name: "Voice" }],
+			cacheIdentity: "v1",
+			readiness: () => ({ ready: true }),
+			create: () => {
+				created++;
+				return {
+					synthesize: (clip) => new c.DeterministicProvider().synthesize(clip),
+					close: () => {
+						closed++;
+					},
+				};
+			},
+		},
+	});
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+		{ registry: providers },
+	);
+	for (const id of ["one", "two"]) {
+		const job = {
+			id,
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 1 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job, providers);
+		assert.equal(job.status, "completed", job.error?.message);
+	}
+	assert.equal(created, 1);
+	assert.equal(closed, 0);
+	await c.closeRegistry(providers);
+	assert.equal(closed, 1);
 });

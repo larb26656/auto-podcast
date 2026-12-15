@@ -3,7 +3,7 @@ import { runJob } from "../core";
 import { context } from "./context";
 
 export async function worker(_options: unknown, command: Command) {
-	const { store, out } = context(command);
+	const { store, out, registry } = context(command);
 	let fd = store.claim();
 	if (process.send) {
 		await new Promise<void>((resolve, reject) =>
@@ -41,7 +41,7 @@ export async function worker(_options: unknown, command: Command) {
 				continue;
 			}
 
-			await runJob(store, j);
+			await runJob(store, j, registry);
 		}
 	} finally {
 		store.release(fd);

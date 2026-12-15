@@ -1,5 +1,11 @@
 import { Command } from "commander";
 import { Store } from "../core";
+import type { Registry } from "../registry";
+
+let applicationRegistry: Registry;
+export function configureRegistry(registry: Registry) {
+	applicationRegistry = registry;
+}
 
 export type CliOptions = {
 	json?: boolean;
@@ -14,6 +20,7 @@ export type CliOptions = {
 export type Context = {
 	options: CliOptions;
 	store: Store;
+	registry: Registry;
 	out: (value: unknown) => void;
 };
 
@@ -22,6 +29,7 @@ export function context(command: Command): Context {
 	return {
 		options,
 		store: new Store(),
+		registry: applicationRegistry,
 		out: (value) =>
 			console.log(
 				options.json ? JSON.stringify(value) : JSON.stringify(value, null, 2),

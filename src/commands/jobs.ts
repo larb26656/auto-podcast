@@ -6,9 +6,10 @@ import { compile } from "../core";
 import { execute } from "./context";
 
 function queue(file: string, command: Command, generateOnly: boolean) {
-	return execute(command, async ({ store, options, out }) => {
+	return execute(command, async ({ store, options, out, registry }) => {
 		const t = compile(fs.readFileSync(file!, "utf8"), {
 				file,
+				registry,
 				format: (options.format || undefined) as any,
 				destination: options.output ? path.resolve(options.output!) : undefined,
 				overwrite: options.overwrite ? true : undefined,

@@ -6,6 +6,11 @@ import { compileFile, renderFile } from "./commands/dialogue";
 import { cache, clean } from "./commands/storage";
 import { voices, checkReadiness, providers } from "./commands/environment";
 
+import { registry, closeRegistry } from "./registry";
+import { configureRegistry } from "./commands/context";
+
+const providersRegistry = registry();
+configureRegistry(providersRegistry);
 const program = new Command();
 program
 	.name("auto-podcast")
@@ -57,18 +62,28 @@ command("voices", "List voices").action(voices);
 command("readiness", "Check dependencies").action(checkReadiness);
 command("worker", "Process queued jobs").action(worker);
 
-program.parseAsync(process.argv).catch((error: unknown) => {
-	if (error instanceof CommanderError && error.exitCode === 0) return;
+program
+	.parseAsync(process.argv)
+	.catch((error: unknown) => {
+		if (error instanceof CommanderError && error.exitCode === 0) return;
 
-	const message =
-		error instanceof Error
-			? error.message.replace(/^error: /, "")
-			: String(error);
-	const response = { diagnostics: [{ code: "ERROR", message }] };
-	console.log(
-		process.argv.includes("--json")
-			? JSON.stringify(response)
-			: JSON.stringify(response, null, 2),
-	);
-	process.exitCode = 2;
-});
+		const message =
+			error instanceof Error
+				? error.message.replace(/^error: /, "")
+				: String(error);
+		const response = { diagnostics: [{ code: "ERROR", message }] };
+		console.log(
+			process.argv.includes("--json")
+				? JSON.stringify(response)
+				: JSON.stringify(response, null, 2),
+		);
+		process.exitCode = 2;
+	})
+	.finally(async () => {
+		try {
+			await closeRegistry(providersRegistry);
+		} catch (error) {
+			console.error(`Provider cleanup failed: ${String(error)}`);
+			process.exitCode = 2;
+		}
+	});

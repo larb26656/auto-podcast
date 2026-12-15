@@ -5,12 +5,12 @@ import { compile, render } from "../core";
 import { execute } from "./context";
 
 export function compileFile(file: string, _options: unknown, command: Command) {
-	return execute(command, ({ out }) =>
-		out(compile(fs.readFileSync(file, "utf8"), { file })),
+	return execute(command, ({ out, registry }) =>
+		out(compile(fs.readFileSync(file, "utf8"), { file, registry })),
 	);
 }
 export function renderFile(file: string, _options: unknown, command: Command) {
-	return execute(command, async ({ store, options, out }) => {
+	return execute(command, async ({ store, options, out, registry }) => {
 		const snapshot = JSON.parse(fs.readFileSync(file!, "utf8")),
 			assets = options.assets,
 			j: any = {
@@ -45,7 +45,7 @@ export function renderFile(file: string, _options: unknown, command: Command) {
 		if (options.overwrite) j.snapshot.export.overwrite = true;
 
 		try {
-			await render(store, j);
+			await render(store, j, registry);
 		} catch (error: any) {
 			j.status = "failed";
 			j.error = { stage: j.stage, message: error.message };

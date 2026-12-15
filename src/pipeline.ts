@@ -33,8 +33,7 @@ function resolveProviders(j: Job, p?: Provider | Registry): Registry {
 export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 	const providers = resolveProviders(j, p);
 	const instances = new Map<string, Provider>();
-	let primaryError: { value: unknown } | undefined;
-	try {
+	{
 		j.stage = "generate";
 		j.progress.completed = 0;
 		delete j.progress.current;
@@ -111,32 +110,7 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 		j.stage = "generated";
 		s.update(j);
 		return j;
-	} catch (error) {
-		primaryError = { value: error };
-		throw error;
-	} finally {
-		await closeProviders(instances.values(), primaryError);
 	}
-}
-async function closeProviders(
-	providers: Iterable<Provider>,
-	primaryError?: { value: unknown },
-) {
-	const results = await Promise.allSettled(
-		[...new Set(providers)].map(async (provider) => provider.close?.()),
-	);
-	const failures = results.filter((result) => result.status === "rejected");
-	if (failures.length && primaryError)
-		throw new AggregateError(
-			[primaryError.value, ...failures.map((failure) => failure.reason)],
-			`${String(primaryError.value)}; Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
-		);
-
-	if (failures.length)
-		throw new AggregateError(
-			failures.map((failure) => failure.reason),
-			`Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
-		);
 }
 
 export async function render(
@@ -282,7 +256,7 @@ export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 		s.update(j);
 	}
 }
-export function readiness() {
+export function readiness(providers: Registry) {
 	const pythonCommand =
 		process.env.WAYU_PYTHON || path.resolve(__dirname, "../.venv/bin/python");
 	const python = spawnSync(
@@ -302,16 +276,16 @@ export function readiness() {
 					{ encoding: "utf8" },
 				).status === 0
 			: null;
+	const providerReady = providers.wayu.readiness().ready;
 	return {
 		node: process.versions.node,
-		python: python.status === 0,
+		python: providerReady,
 		pythonCommand,
-		pythonError:
-			python.status === 0
-				? undefined
-				: python.stderr ||
-					python.error?.message ||
-					"Python dependencies unavailable",
+		pythonError: providerReady
+			? undefined
+			: python.stderr ||
+				python.error?.message ||
+				"Python dependencies unavailable",
 		ffmpeg: ffmpeg.status === 0,
 		voices: VOICES,
 		modelCached: cached,
