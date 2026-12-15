@@ -1,18 +1,42 @@
 import { registry, Registry } from "./registry";
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { VOICES, MODEL_REVISION } from "./compiler";
 import { Provider, wav, plan, pcmData } from "./provider";
 import { Store, Job } from "./store";
+function resolveProviders(j: Job, p?: Provider | Registry): Registry {
+	if (!p) return registry();
+
+	if (!("synthesize" in p) || typeof p.synthesize !== "function")
+		return p as Registry;
+
+	const injected = p as Provider;
+	const identity = injected.cacheIdentity ?? `uncached:${randomUUID()}`;
+	return Object.fromEntries(
+		j.snapshot.entries
+			.filter((entry) => entry.type === "speech")
+			.map((entry) => [
+				entry.provider ?? "wayu",
+				{
+					voices: () => [],
+					cacheIdentity: identity,
+					create: () => injected,
+					readiness: () => injected.readiness?.() ?? { ready: true },
+				},
+			]),
+	);
+}
 export async function generate(s: Store, j: Job, p?: Provider | Registry) {
-	const providers = p && !("synthesize" in p) ? (p as Registry) : registry();
+	const providers = resolveProviders(j, p);
 	const instances = new Map<string, Provider>();
+	let primaryError: { value: unknown } | undefined;
 	try {
 		j.stage = "generate";
 		j.progress.completed = 0;
 		delete j.progress.current;
-		if (!(p && "synthesize" in p)) {
+		{
 			const names = new Set(
 				j.snapshot.entries
 					.filter((entry) => entry.type === "speech")
@@ -61,14 +85,12 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 				: undefined;
 			if (!definition) throw new Error(`unknown provider ${name}`);
 
-			const identity =
-				p && "synthesize" in p ? undefined : definition.cacheIdentity;
+			const identity = definition.cacheIdentity;
 			let b: Buffer | undefined = s.cache(e, identity);
 			if (!b) {
 				let provider = instances.get(name);
 				if (!provider) {
-					provider =
-						p && "synthesize" in p ? (p as Provider) : definition.create();
+					provider = definition.create();
 					instances.set(name, provider);
 				}
 
@@ -87,15 +109,27 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 		j.stage = "generated";
 		s.update(j);
 		return j;
+	} catch (error) {
+		primaryError = { value: error };
+		throw error;
 	} finally {
-		await closeProviders(instances.values());
+		await closeProviders(instances.values(), primaryError);
 	}
 }
-async function closeProviders(providers: Iterable<Provider>) {
+async function closeProviders(
+	providers: Iterable<Provider>,
+	primaryError?: { value: unknown },
+) {
 	const results = await Promise.allSettled(
 		[...new Set(providers)].map(async (provider) => provider.close?.()),
 	);
 	const failures = results.filter((result) => result.status === "rejected");
+	if (failures.length && primaryError)
+		throw new AggregateError(
+			[primaryError.value, ...failures.map((failure) => failure.reason)],
+			`${String(primaryError.value)}; Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
+		);
+
 	if (failures.length)
 		throw new AggregateError(
 			failures.map((failure) => failure.reason),
@@ -232,17 +266,13 @@ export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 	delete j.error;
 	s.update(j);
 	try {
-		await generate(s, j, p);
+		const providers = resolveProviders(j, p);
+		await generate(s, j, providers);
 		if (j.status !== "cancelled") {
 			if (j.stage === "generated" && (j as any).generateOnly) {
 				j.status = "completed";
 				s.update(j);
-			} else
-				await render(
-					s,
-					j,
-					p && !("synthesize" in p) ? (p as Registry) : registry(),
-				);
+			} else await render(s, j, providers);
 		}
 	} catch (e: any) {
 		j.status = "failed";

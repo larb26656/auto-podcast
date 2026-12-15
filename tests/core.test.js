@@ -49,10 +49,14 @@ test("cache reuse, plan and deterministic output", async () => {
 	s.add(j);
 	await c.runJob(s, j, new c.DeterministicProvider());
 	assert.equal(j.status, "completed");
-	const b = s.cache(t.entries[0]);
+	const b = s.cache(t.entries[0], "deterministic-provider-v1");
 	assert.ok(b);
 	const old = fs.statSync(
-		path.join(dir, "cache", c.key(t.entries[0]) + ".wav"),
+		path.join(
+			dir,
+			"cache",
+			c.key(t.entries[0], "deterministic-provider-v1") + ".wav",
+		),
 	).mtimeMs;
 	await c.runJob(
 		s,
@@ -65,7 +69,13 @@ test("cache reuse, plan and deterministic output", async () => {
 		new c.DeterministicProvider(),
 	);
 	assert.equal(
-		fs.statSync(path.join(dir, "cache", c.key(t.entries[0]) + ".wav")).mtimeMs,
+		fs.statSync(
+			path.join(
+				dir,
+				"cache",
+				c.key(t.entries[0], "deterministic-provider-v1") + ".wav",
+			),
+		).mtimeMs,
 		old,
 	);
 });
@@ -163,6 +173,7 @@ test("cancellation during synthesis retains the completed clip and skips the nex
 	let calls = 0;
 	const fake = new c.DeterministicProvider();
 	await c.runJob(store, job, {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			calls++;
 			store.cancel(job.id);
@@ -171,8 +182,11 @@ test("cancellation during synthesis retains the completed clip and skips the nex
 	});
 	assert.equal(calls, 1);
 	assert.equal(store.get(job.id).status, "cancelled");
-	assert.ok(store.cache(snapshot.entries[0]));
-	assert.equal(store.cache(snapshot.entries[1]), undefined);
+	assert.ok(store.cache(snapshot.entries[0], "deterministic-provider-v1"));
+	assert.equal(
+		store.cache(snapshot.entries[1], "deterministic-provider-v1"),
+		undefined,
+	);
 });
 
 test("real Wayu provider and pinned catalogue", {
@@ -280,6 +294,7 @@ test("worker restart recovers a running job and reuses completed cache", async (
 	store.put(
 		snapshot.entries[0],
 		await provider.synthesize(snapshot.entries[0]),
+		"deterministic-provider-v1",
 	);
 	const job = {
 		id: "recovery",
@@ -292,6 +307,7 @@ test("worker restart recovers a running job and reuses completed cache", async (
 	store.add(job);
 	let calls = 0;
 	await c.runJob(store, store.get(job.id), {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			calls++;
 			return provider.synthesize(clip);
@@ -438,6 +454,7 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 	const first = make("failed");
 	store.add(first);
 	await c.runJob(store, first, {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			if (clip.id === "y") throw Error("failed clip");
 
@@ -446,12 +463,16 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 	});
 	assert.equal(first.status, "failed");
 	assert.equal(first.error.clip, "y");
-	assert.ok(store.cache(snapshot.entries[0]));
-	assert.equal(store.cache(snapshot.entries[1]), undefined);
+	assert.ok(store.cache(snapshot.entries[0], "deterministic-provider-v1"));
+	assert.equal(
+		store.cache(snapshot.entries[1], "deterministic-provider-v1"),
+		undefined,
+	);
 	const retry = make("retry");
 	store.add(retry);
 	let calls = [];
 	await c.runJob(store, retry, {
+		cacheIdentity: "deterministic-provider-v1",
 		async synthesize(clip) {
 			calls.push(clip.id);
 			return fake.synthesize(clip);
@@ -842,4 +863,94 @@ test("mixed providers route distinct audio and close on cancellation", async () 
 		Buffer.from([2, 0]),
 	);
 	assert.equal(job.assets.z, undefined);
+});
+
+test("injected provider readiness blocks cached and new synthesis", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "injected-ready-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	let calls = 0;
+	const provider = {
+		cacheIdentity: "injected-v1",
+		readiness: () => ({ ready: false, message: "missing dependency" }),
+		async synthesize() {
+			calls++;
+			return c.wav(Buffer.from([1, 0]));
+		},
+	};
+	const job = {
+		id: "blocked-injected",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, provider);
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /missing dependency/);
+	assert.equal(calls, 0);
+});
+
+test("identity-less injected providers never reuse another provider's audio", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "injected-cache-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	for (const value of [1, 2]) {
+		const job = {
+			id: `injected-${value}`,
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 1 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job, {
+			async synthesize() {
+				return c.wav(Buffer.from([value, 0]));
+			},
+		});
+		assert.equal(job.status, "completed", job.error?.message);
+		assert.deepEqual(
+			c.pcmData(fs.readFileSync(job.output)),
+			Buffer.from([value, 0]),
+		);
+	}
+});
+
+test("synthesis error remains visible when cleanup also fails", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "cleanup-error-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	const job = {
+		id: "both-errors",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, {
+		async synthesize() {
+			throw Error("synthesis failed");
+		},
+		close() {
+			throw Error("cleanup failed");
+		},
+	});
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /synthesis failed/);
+	assert.match(job.error.message, /cleanup failed/);
 });

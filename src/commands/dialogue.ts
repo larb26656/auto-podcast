@@ -44,15 +44,15 @@ export function renderFile(file: string, _options: unknown, command: Command) {
 
 		if (options.overwrite) j.snapshot.export.overwrite = true;
 
-		store.add(j);
 		try {
 			await render(store, j);
 		} catch (error: any) {
 			j.status = "failed";
 			j.error = { stage: j.stage, message: error.message };
-			store.update(j);
+			store.add(j);
 			throw error;
 		}
+		store.add(j);
 		return out({ jobId: j.id, status: j.status, output: j.output });
 	});
 }
