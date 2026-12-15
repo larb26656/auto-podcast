@@ -5,8 +5,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { Store, compile } = require("../dist/core");
-const testRegistry = () => require("../dist/providers/registry").registry();
-const cli = path.resolve(__dirname, "../dist/cli.js");
+const testRegistry = () => require("./fixtures/composition").definitions();
+const cli = path.resolve(__dirname, "fixtures/cli.js");
 
 function invoke(args, env) {
 	return new Promise((resolve, reject) => {
@@ -43,8 +43,7 @@ test("killed worker recovers the interrupted job and retains completed cache", {
 	const log = path.join(dir, "provider.log");
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
-		WAYU_TEST_PROVIDER: "1",
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_DELAY_MS: "800",
 		WAYU_TEST_LOG: log,
 	};
@@ -106,8 +105,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 	const log = path.join(dir, "provider.log");
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
-		WAYU_TEST_PROVIDER: "1",
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_DELAY_MS: "120",
 		WAYU_TEST_LOG: log,
 	};
@@ -201,8 +199,7 @@ test("failed worker initialization reports the saved job ID", {
 	);
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
-		WAYU_TEST_PROVIDER: "1",
+		AUTO_PODCAST_DATA_DIR: dir,
 		NODE_OPTIONS: `--require=${preload}`,
 	};
 	const result = await invoke(["submit", source], env);
@@ -222,8 +219,7 @@ test("queued cancellation is persisted without starting synthesis", {
 	const log = path.join(dir, "provider.log");
 	const env = {
 		...process.env,
-		WAYU_DATA_DIR: dir,
-		WAYU_TEST_PROVIDER: "1",
+		AUTO_PODCAST_DATA_DIR: dir,
 		WAYU_TEST_LOG: log,
 	};
 	const store = new Store(dir);

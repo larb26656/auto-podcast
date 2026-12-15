@@ -39,7 +39,7 @@ test("argument and option errors retain JSON diagnostics and exit code 2", () =>
 
 test("compile and job management accept parsed options and retain JSON output", () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-cli-"));
-	const env = { ...process.env, WAYU_DATA_DIR: dir };
+	const env = { ...process.env, AUTO_PODCAST_DATA_DIR: dir };
 	const run = (...args) =>
 		spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8" });
 	const source = path.join(dir, "dialogue.yml");
@@ -71,7 +71,7 @@ test("compile and job management accept parsed options and retain JSON output", 
 test("command handlers preserve diagnostic errors and clean options", () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-handlers-"));
 	try {
-		const env = { ...process.env, WAYU_DATA_DIR: dir };
+		const env = { ...process.env, AUTO_PODCAST_DATA_DIR: dir };
 		const run = (...args) =>
 			spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8" });
 		for (const args of [["clean"], ["cancel", "missing"]]) {
@@ -99,7 +99,6 @@ test("command handlers preserve diagnostic errors and clean options", () => {
 test("providers lists production providers in JSON", () => {
 	const result = spawnSync(process.execPath, [cli, "providers", "--json"], {
 		encoding: "utf8",
-		env: { ...process.env, WAYU_TEST_PROVIDER: "1" },
 	});
 	assert.equal(result.status, 0, result.stdout);
 	assert.deepEqual(JSON.parse(result.stdout).providers, ["wayu"]);
@@ -132,7 +131,6 @@ test("unknown providers return clear JSON diagnostics", () => {
 			[cli, "--json", "providers", name],
 			{
 				encoding: "utf8",
-				env: { ...process.env, WAYU_TEST_PROVIDER: "1" },
 			},
 		);
 		assert.equal(result.status, 2, result.stdout);
@@ -149,7 +147,7 @@ test("unavailable voice catalogues return clear JSON diagnostics", () => {
 		const preload = path.join(dir, "preload.js");
 		fs.writeFileSync(
 			preload,
-			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/application.js"))});
 const original = registry.registry;
 registry.registry = async (...args) => {
   const providers = await original(...args);
@@ -173,15 +171,18 @@ registry.registry = async (...args) => {
 });
 
 test("readiness reflects explicitly configured deterministic provider", () => {
-	const result = spawnSync(process.execPath, [cli, "readiness", "--json"], {
-		env: {
-			...process.env,
-			WAYU_TEST_PROVIDER: "1",
-			WAYU_PYTHON: "/missing/python",
+	const result = spawnSync(
+		process.execPath,
+		[path.resolve(__dirname, "fixtures/cli.js"), "readiness", "--json"],
+		{
+			env: {
+				...process.env,
+				WAYU_PYTHON: "/missing/python",
+			},
+			encoding: "utf8",
 		},
-		encoding: "utf8",
-	});
-	assert.equal(JSON.parse(result.stdout).python, true);
+	);
+	assert.equal(JSON.parse(result.stdout).providers.wayu.ready, true);
 });
 
 test("CLI reports both command and provider cleanup failures", () => {
@@ -190,7 +191,7 @@ test("CLI reports both command and provider cleanup failures", () => {
 		const preload = path.join(dir, "preload.js");
 		fs.writeFileSync(
 			preload,
-			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/application.js"))});
 const original = registry.registry;
 registry.registry = async (...args) => {
  const providers = await original(...args);
@@ -216,4 +217,31 @@ registry.registry = async (...args) => {
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test("production composition ignores test flags and uses real Wayu readiness", () => {
+	const result = spawnSync(process.execPath, [cli, "readiness", "--json"], {
+		encoding: "utf8",
+		env: {
+			...process.env,
+			WAYU_TEST_PROVIDER: "1",
+			WAYU_PYTHON: "/missing/python",
+		},
+	});
+	assert.equal(result.status, 1);
+	const state = JSON.parse(result.stdout);
+	assert.deepEqual(Object.keys(state.providers), ["wayu"]);
+	assert.equal(state.providers.wayu.ready, false);
+});
+
+test("discovery lists every provider in the supplied composition", () => {
+	const fixture = path.resolve(__dirname, "fixtures/cli.js");
+	const result = spawnSync(process.execPath, [fixture, "providers", "--json"], {
+		encoding: "utf8",
+	});
+	assert.equal(result.status, 0, result.stdout);
+	assert.deepEqual(JSON.parse(result.stdout).providers, [
+		"wayu",
+		"deterministic-test",
+	]);
 });

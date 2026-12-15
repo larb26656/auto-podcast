@@ -7,7 +7,10 @@ import { Speech, Transcript } from "./compiler";
 import { key } from "./audio/cache";
 import { pcmData } from "./audio/wav";
 function root() {
-	return process.env.WAYU_DATA_DIR || path.join(os.homedir(), ".wayu-dialogue");
+	return (
+		process.env.AUTO_PODCAST_DATA_DIR ||
+		path.join(os.homedir(), ".auto-podcast")
+	);
 }
 export type Job = {
 	id: string;
@@ -35,33 +38,6 @@ export class Store {
 		this.db.exec(
 			"PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL)",
 		);
-		this.db.exec("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY)");
-		this.db.exec("BEGIN IMMEDIATE");
-		try {
-			if (
-				!this.db
-					.prepare("SELECT 1 FROM metadata WHERE key = 'legacy-imported'")
-					.get()
-			) {
-				const legacy = path.join(dir, "jobs.json");
-				if (fs.existsSync(legacy)) {
-					const jobs = JSON.parse(fs.readFileSync(legacy, "utf8")) as Job[];
-					const insert = this.db.prepare(
-						"INSERT OR IGNORE INTO jobs (id, data) VALUES (?, ?)",
-					);
-					for (const job of jobs) insert.run(job.id, JSON.stringify(job));
-				}
-
-				this.db
-					.prepare("INSERT INTO metadata (key) VALUES ('legacy-imported')")
-					.run();
-			}
-
-			this.db.exec("COMMIT");
-		} catch (error) {
-			this.db.exec("ROLLBACK");
-			throw error;
-		}
 	}
 	get jobs(): Job[] {
 		return (
@@ -91,7 +67,6 @@ export class Store {
 	}
 	clearJobs() {
 		this.db.exec("DELETE FROM jobs; VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
-		fs.rmSync(path.join(this.dir, "jobs.json"), { force: true });
 	}
 	cancel(id: string) {
 		this.db
@@ -100,10 +75,10 @@ export class Store {
 			)
 			.run(id);
 	}
-	cachePath(c: Speech, identity?: string) {
+	cachePath(c: Speech, identity: string) {
 		return path.join(this.dir, "cache", key(c, identity) + ".wav");
 	}
-	cache(c: Speech, identity?: string) {
+	cache(c: Speech, identity: string) {
 		const f = this.cachePath(c, identity);
 		if (!fs.existsSync(f)) return undefined;
 
@@ -115,12 +90,16 @@ export class Store {
 			return undefined;
 		}
 	}
-	put(c: Speech, b: Buffer, identity?: string) {
+	put(c: Speech, b: Buffer, identity: string) {
 		pcmData(b);
 		const f = this.cachePath(c, identity);
 		const tmp = f + "." + crypto.randomUUID() + ".tmp";
-		fs.writeFileSync(tmp, b);
-		fs.renameSync(tmp, f);
+		try {
+			fs.writeFileSync(tmp, b, { flag: "wx" });
+			fs.renameSync(tmp, f);
+		} finally {
+			fs.rmSync(tmp, { force: true });
+		}
 	}
 	claim(): number | undefined {
 		if (this.lockDb) return undefined;

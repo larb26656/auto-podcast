@@ -2,7 +2,6 @@ import type { Registry, Voice } from "./registry";
 import crypto from "node:crypto";
 import path from "node:path";
 import { parseDocument, LineCounter } from "yaml";
-export { VOICES, MODEL_REVISION, PROVIDER_REVISION } from "./providers/wayu";
 export type Format = "wav" | "mp3";
 
 export type Speech = {

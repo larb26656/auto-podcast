@@ -2,7 +2,6 @@ import type { Registry } from "./registry";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { MODEL_REVISION } from "./providers/wayu";
 import type { Provider } from "./providers/types";
 import { wav, pcmData } from "./audio/wav";
 import { plan } from "./audio/plan";
@@ -16,6 +15,7 @@ function requireRegistry(providers: Registry): void {
 }
 export async function generate(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
+	validateSnapshot(j.snapshot);
 	const instances = new Map<string, Provider>();
 	{
 		j.stage = "generate";
@@ -25,7 +25,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			const names = new Set(
 				j.snapshot.entries
 					.filter((entry) => entry.type === "speech")
-					.map((entry) => entry.provider ?? "wayu"),
+					.map((entry) => entry.provider),
 			);
 			const failures: string[] = [];
 			for (const name of names) {
@@ -64,7 +64,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 
 			j.progress.current = e.id;
 			s.update(j);
-			const name = e.provider ?? "wayu";
+			const name = e.provider;
 			const definition = Object.hasOwn(providers, name)
 				? providers[name]
 				: undefined;
@@ -99,6 +99,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 
 export async function render(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
+	validateSnapshot(j.snapshot);
 	const a: Record<string, Buffer> = {};
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
@@ -107,7 +108,7 @@ export async function render(s: Store, j: Job, providers: Registry) {
 		if (!asset) continue;
 
 		if (path.isAbsolute(asset)) {
-			const def = providers[entry.provider ?? "wayu"];
+			const def = providers[entry.provider];
 			if (
 				!def ||
 				path.basename(asset) !==
@@ -206,6 +207,15 @@ export async function runJob(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
 	if (
 		j.status === "running" &&
+		j.snapshot.entries.every(
+			(entry) =>
+				entry.type !== "speech" ||
+				(typeof entry.provider === "string" && entry.provider.length > 0),
+		) &&
+		Object.values(j.snapshot.speakers || {}).every(
+			(speaker) =>
+				typeof speaker.provider === "string" && speaker.provider.length > 0,
+		) &&
 		j.stage === "publish" &&
 		j.output &&
 		j.snapshot.export.destination
@@ -237,43 +247,36 @@ export async function runJob(s: Store, j: Job, providers: Registry) {
 		s.update(j);
 	}
 }
+export function validateSnapshot(snapshot: Job["snapshot"]) {
+	for (const entry of snapshot.entries) {
+		if (
+			entry.type === "speech" &&
+			(typeof entry.provider !== "string" || !entry.provider)
+		)
+			throw new Error(
+				`Snapshot speech ${entry.id} is missing a provider; recompile the dialogue`,
+			);
+	}
+	for (const [name, speaker] of Object.entries(snapshot.speakers || {})) {
+		if (typeof speaker.provider !== "string" || !speaker.provider)
+			throw new Error(
+				`Snapshot speaker ${name} is missing a provider; recompile the dialogue`,
+			);
+	}
+}
 export function readiness(providers: Registry) {
-	const pythonCommand =
-		process.env.WAYU_PYTHON || path.resolve(__dirname, "../.venv/bin/python");
-	const python = spawnSync(
-		pythonCommand,
-		["-c", "import soundfile, huggingface_hub, wayu_tts"],
-		{ encoding: "utf8" },
+	const states = Object.fromEntries(
+		Object.entries(providers).map(([name, provider]) => {
+			try {
+				return [name, provider.readiness()];
+			} catch (error) {
+				return [name, { ready: false, message: String(error) }];
+			}
+		}),
 	);
-	const ffmpeg = spawnSync("ffmpeg", ["-version"]);
-	const cached =
-		python.status === 0
-			? spawnSync(
-					pythonCommand,
-					[
-						"-c",
-						`from huggingface_hub import snapshot_download; snapshot_download(repo_id='wayu-ai/wayu-paxa-tts-edge', revision='${MODEL_REVISION}', local_files_only=True)`,
-					],
-					{ encoding: "utf8" },
-				).status === 0
-			: null;
-	const providerState = providers.wayu.readiness();
 	return {
 		node: process.versions.node,
-		python: providerState.ready,
-		pythonCommand,
-		pythonError: providerState.ready
-			? undefined
-			: providerState.message ||
-				python.stderr ||
-				python.error?.message ||
-				"Python dependencies unavailable",
-		ffmpeg: ffmpeg.status === 0,
-		voices: providers.wayu.voices().map((voice) => voice.id),
-		modelCached: cached,
-		modelAction:
-			cached === false
-				? "Model weights download on first synthesis; network access is required"
-				: undefined,
+		ffmpeg: spawnSync("ffmpeg", ["-version"]).status === 0,
+		providers: states,
 	};
 }

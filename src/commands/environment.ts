@@ -19,7 +19,11 @@ export function checkReadiness(
 ) {
 	return execute(command, registry, ({ out, registry }) => {
 		const state = readiness(registry);
-		if (!state.python || !state.ffmpeg) process.exitCode = 1;
+		if (
+			!Object.values(state.providers).every((provider) => provider.ready) ||
+			!state.ffmpeg
+		)
+			process.exitCode = 1;
 
 		return out(state);
 	});
@@ -32,11 +36,7 @@ export function providers(
 	registry: Registry,
 ) {
 	return execute(command, registry, ({ out, registry }) => {
-		const available = Object.fromEntries(
-			Object.entries(registry).filter(
-				([name]) => name !== "deterministic-test",
-			),
-		);
+		const available = registry;
 		if (!name) return out({ providers: Object.keys(available) });
 
 		if (!Object.hasOwn(available, name))

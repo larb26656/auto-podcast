@@ -1,14 +1,11 @@
-import fs from "node:fs";
-import crypto from "node:crypto";
-import type { Speech } from "../compiler";
-import { wav } from "../audio/wav";
-import type { Provider } from "./types";
+const fs = require("node:fs");
+const crypto = require("node:crypto");
+const { wav } = require("../../dist/audio/wav");
 
-export class DeterministicProvider implements Provider {
-	readonly cacheIdentity = "deterministic-provider-v1";
-	async synthesize(c: Speech) {
-		const testMode = process.env.WAYU_TEST_PROVIDER === "1";
-		const log = testMode && process.env.WAYU_TEST_LOG;
+class DeterministicProvider {
+	cacheIdentity = "deterministic-provider-v1";
+	async synthesize(c) {
+		const log = process.env.WAYU_TEST_LOG;
 		if (log)
 			fs.appendFileSync(
 				log,
@@ -20,7 +17,7 @@ export class DeterministicProvider implements Provider {
 				}) + "\n",
 			);
 
-		if (testMode && process.env.WAYU_TEST_DELAY_MS)
+		if (process.env.WAYU_TEST_DELAY_MS)
 			await new Promise((resolve) =>
 				setTimeout(resolve, Number(process.env.WAYU_TEST_DELAY_MS)),
 			);
@@ -50,3 +47,5 @@ export class DeterministicProvider implements Provider {
 		return wav(b);
 	}
 }
+
+module.exports = { DeterministicProvider };

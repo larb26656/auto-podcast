@@ -6,7 +6,6 @@ import {
 } from "node:child_process";
 import readline from "node:readline";
 import type { Speech } from "../compiler";
-import { DeterministicProvider } from "./deterministic";
 import type { Provider, ProviderDefinition } from "./types";
 
 export const VOICES = [
@@ -25,20 +24,6 @@ export const VOICES = [
 ];
 export const MODEL_REVISION = "8196688df56a8d08ccfa186505343adff412ab6b";
 export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
-
-// Preserve keys from older releases while the provider owns its revision metadata.
-export function legacyCacheParts(test: boolean) {
-	return {
-		fallback: test
-			? "deterministic-test-v1"
-			: `${MODEL_REVISION}:${PROVIDER_REVISION}`,
-		suffix: [
-			MODEL_REVISION,
-			PROVIDER_REVISION,
-			test ? "deterministic-test" : "wayu",
-		],
-	};
-}
 
 export class WayuProvider implements Provider {
 	private child?: ChildProcessWithoutNullStreams;
@@ -147,13 +132,11 @@ export class WayuProvider implements Provider {
 	}
 }
 
-export function wayuDefinition(test: boolean): ProviderDefinition {
+export function wayuDefinition(): ProviderDefinition {
 	return {
 		voices: () => VOICES.map((id) => ({ id, name: id.replaceAll("_", " ") })),
-		cacheIdentity: test
-			? "deterministic-wayu-v1"
-			: `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`,
-		create: () => (test ? new DeterministicProvider() : new WayuProvider()),
+		cacheIdentity: `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`,
+		create: () => new WayuProvider(),
 		readiness: () => {
 			const python =
 				process.env.WAYU_PYTHON ||
@@ -164,7 +147,7 @@ export function wayuDefinition(test: boolean): ProviderDefinition {
 				{ encoding: "utf8" },
 			);
 			return {
-				ready: test || result.status === 0,
+				ready: result.status === 0,
 				message:
 					result.status === 0
 						? undefined

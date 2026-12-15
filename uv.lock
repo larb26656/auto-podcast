@@ -1518,7 +1518,7 @@ wheels = [
 ]
 
 [[package]]
-name = "wayu-dialogue-poc"
+name = "auto-podcast"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

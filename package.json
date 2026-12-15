@@ -1,7 +1,7 @@
 {
-	"name": "wayu-dialogue-poc",
+	"name": "auto-podcast",
 	"version": "1.0.0",
-	"description": "Compile YAML dialogue and produce local audio with Wayu.",
+	"description": "Compile YAML dialogue and produce local audio with speech providers.",
 	"main": "dist/cli.js",
 	"directories": {
 		"doc": "docs"
