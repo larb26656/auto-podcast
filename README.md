@@ -35,6 +35,6 @@ node dist/cli.js clean --cache --json
 node dist/cli.js clean --jobs --json
 ```
 
-Submission snapshots the script and starts a detached worker. `--overwrite` permits replacing an existing destination. The `generate` command stops after synthesis; `render` accepts a compiled snapshot and a JSON mapping of clip IDs to base64 WAV assets via `--assets`. These stage interfaces are provisional. Set `WAYU_SMOKE=1` when running the tests to exercise real model synthesis and compare the voice catalogue with the pinned model revision.
+Submission snapshots the script and starts a detached worker. `--overwrite` permits replacing an existing destination. The `generate` command stops after synthesis; `render` accepts a compiled snapshot and a JSON mapping of clip IDs to the matching cached WAV paths reported by generation via `--assets`. These stage interfaces are provisional. Set `WAYU_SMOKE=1` when running the tests to exercise real model synthesis and compare the voice catalogue with the pinned model revision.
 
 The model weights are [CC-BY-NC-4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge), requiring attribution and prohibiting commercial use. The inference code is Apache-2.0. Seeds reduce variation but do not guarantee identical output across environments. Cache files contain generated speech and should be treated as potentially sensitive.

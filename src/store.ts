@@ -96,8 +96,11 @@ export class Store {
       )
       .run(id);
   }
+  cachePath(c: Speech) {
+    return path.join(this.dir, "cache", key(c) + ".wav");
+  }
   cache(c: Speech) {
-    const f = path.join(this.dir, "cache", key(c) + ".wav");
+    const f = this.cachePath(c);
     if (!fs.existsSync(f)) return undefined;
     const audio = fs.readFileSync(f);
     try {
@@ -109,7 +112,7 @@ export class Store {
   }
   put(c: Speech, b: Buffer) {
     pcmData(b);
-    const f = path.join(this.dir, "cache", key(c) + ".wav");
+    const f = this.cachePath(c);
     const tmp = f + "." + crypto.randomUUID() + ".tmp";
     fs.writeFileSync(tmp, b);
     fs.renameSync(tmp, f);

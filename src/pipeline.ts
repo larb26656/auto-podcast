@@ -25,7 +25,7 @@ export async function generate(
       b = await p.synthesize(e);
       s.put(e, b);
     }
-    (j.assets ??= {})[e.id] = b.toString("base64");
+    (j.assets ??= {})[e.id] = s.cachePath(e);
     j.progress.completed++;
     s.update(j);
   }
@@ -37,8 +37,19 @@ export async function generate(
 }
 export async function render(s: Store, j: Job) {
   const a: Record<string, Buffer> = {};
-  for (const [k, v] of Object.entries(j.assets || {}))
-    a[k] = Buffer.from(v, "base64");
+  for (const entry of j.snapshot.entries) {
+    if (entry.type !== "speech") continue;
+    const asset = j.assets?.[entry.id];
+    if (!asset) continue;
+    if (path.isAbsolute(asset)) {
+      if (path.basename(asset) !== path.basename(s.cachePath(entry)))
+        throw new Error(`Asset for ${entry.id} does not match the snapshot`);
+      a[entry.id] = fs.readFileSync(asset);
+    } else {
+      // Read assets from jobs created by older versions.
+      a[entry.id] = Buffer.from(asset, "base64");
+    }
+  }
   j.stage = "render";
   s.update(j);
   j.plan = plan(j.snapshot, a);

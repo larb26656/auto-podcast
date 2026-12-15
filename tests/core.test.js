@@ -304,3 +304,61 @@ test("worker restart recovers a running job and reuses completed cache", async (
   assert.equal(store.get(job.id).status, "completed");
   assert.equal(store.get(job.id).progress.completed, 2);
 });
+
+test(
+  "generation assets can be rendered separately and cleaned explicitly",
+  { timeout: 15000 },
+  async () => {
+    const { spawnSync } = require("node:child_process");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-stages-"));
+    const env = {
+      ...process.env,
+      WAYU_DATA_DIR: path.join(dir, "data"),
+      WAYU_TEST_PROVIDER: "1",
+    };
+    const cli = path.resolve(__dirname, "../dist/cli.js");
+    const run = (...args) =>
+      spawnSync(process.execPath, [cli, ...args, "--json"], {
+        env,
+        encoding: "utf8",
+      });
+    const source = path.join(dir, "script.yml");
+    fs.writeFileSync(
+      source,
+      "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+    );
+    const id = JSON.parse(run("generate", source).stdout).jobId;
+    let job;
+    for (let i = 0; i < 100; i++) {
+      job = JSON.parse(run("status", id).stdout);
+      if (["completed", "failed"].includes(job.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(job.status, "completed");
+    assert.equal(job.stage, "generated");
+    assert.equal(job.output, undefined);
+    assert.ok(fs.existsSync(job.assets.x));
+    const snapshotFile = path.join(dir, "snapshot.json");
+    const assetsFile = path.join(dir, "assets.json");
+    fs.writeFileSync(snapshotFile, JSON.stringify(job.snapshot));
+    fs.writeFileSync(assetsFile, JSON.stringify(job.assets));
+    const result = run(
+      "render",
+      snapshotFile,
+      "--assets",
+      assetsFile,
+      "--format",
+      "mp3",
+    );
+    assert.equal(result.status, 0, result.stdout);
+    const rendered = JSON.parse(result.stdout);
+    assert.equal(rendered.status, "completed");
+    assert.ok(fs.statSync(rendered.output).size > 0);
+    // Allow the detached worker to finish its idle period before cleanup.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const cleaned = run("clean", "--cache", "--jobs");
+    assert.equal(cleaned.status, 0, cleaned.stdout);
+    assert.equal(JSON.parse(run("list").stdout).length, 0);
+    assert.equal(JSON.parse(run("cache").stdout).files, 0);
+  },
+);
