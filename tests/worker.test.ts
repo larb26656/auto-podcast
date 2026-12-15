@@ -1,4 +1,4 @@
-const test = require("node:test");
+import { test } from "vitest";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -9,15 +9,17 @@ const testRegistry = () => require("./fixtures/composition").definitions();
 const cli = path.resolve(__dirname, "fixtures/cli.js");
 
 function invoke(args, env) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [cli, ...args, "--json"], { env });
-		let stdout = "",
-			stderr = "";
-		child.stdout.on("data", (chunk) => (stdout += chunk));
-		child.stderr.on("data", (chunk) => (stderr += chunk));
-		child.on("error", reject);
-		child.on("close", (code) => resolve({ code, stdout, stderr }));
-	});
+	return new Promise<{ code: number | null; stdout: string; stderr: string }>(
+		(resolve, reject) => {
+			const child = spawn(process.execPath, [cli, ...args, "--json"], { env });
+			let stdout = "",
+				stderr = "";
+			child.stdout.on("data", (chunk) => (stdout += chunk));
+			child.stderr.on("data", (chunk) => (stderr += chunk));
+			child.on("error", reject);
+			child.on("close", (code) => resolve({ code, stdout, stderr }));
+		},
+	);
 }
 async function until(read, predicate, timeout = 15000) {
 	const end = Date.now() + timeout;

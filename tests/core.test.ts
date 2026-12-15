@@ -1,6 +1,7 @@
 const { DeterministicProvider } = require("./fixtures/composition");
-const test = require("node:test"),
-	assert = require("node:assert/strict"),
+import { test } from "vitest";
+import type { Job } from "../src/store";
+const assert = require("node:assert/strict"),
 	fs = require("node:fs"),
 	os = require("node:os"),
 	path = require("node:path");
@@ -142,7 +143,7 @@ test("exports genuine MP3 and protects destination", async () => {
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
 		{ registry: testRegistry(), format: "mp3", destination },
 	);
-	const makeJob = (id) => ({
+	const makeJob = (id): Job => ({
 		id,
 		status: "queued",
 		stage: "queued",
@@ -188,7 +189,7 @@ test("cancellation during synthesis retains the completed clip and skips the nex
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: one}, {type: speech, id: y, speaker: a, text: two}]",
 		{ registry: testRegistry() },
 	);
-	const job = {
+	const job: Job = {
 		id: "cancel",
 		status: "queued",
 		stage: "queued",
@@ -278,7 +279,7 @@ test("CLI submits a snapshot and completes asynchronously across processes", {
 	assert.ok(Date.now() - start < 3000);
 	const id = JSON.parse(submitted.stdout).jobId;
 	fs.writeFileSync(file, "changed");
-	let job;
+	let job: Job;
 	for (let i = 0; i < 100; i++) {
 		const status = spawnSync(process.execPath, [cli, "status", id, "--json"], {
 			env,
@@ -290,6 +291,10 @@ test("CLI submits a snapshot and completes asynchronously across processes", {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 	assert.equal(job.status, "completed");
+	assert.equal(job.snapshot.entries[0].type, "speech");
+	if (job.snapshot.entries[0].type !== "speech")
+		throw new Error("Expected speech");
+
 	assert.equal(job.snapshot.entries[0].text, "original");
 	assert.equal(fs.readFileSync(job.output).toString("ascii", 0, 4), "RIFF");
 });
@@ -340,7 +345,7 @@ test("worker restart recovers a running job and reuses completed cache", async (
 		await provider.synthesize(snapshot.entries[0]),
 		"deterministic-provider-v1",
 	);
-	const job = {
+	const job: Job = {
 		id: "recovery",
 		status: "running",
 		stage: "generate",
@@ -387,7 +392,7 @@ test("generation assets can be rendered separately and cleaned explicitly", {
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
 	);
 	const id = JSON.parse(run("generate", source).stdout).jobId;
-	let job;
+	let job: Job;
 	for (let i = 0; i < 100; i++) {
 		job = JSON.parse(run("status", id).stdout);
 		if (["completed", "failed"].includes(job.status)) break;
@@ -445,7 +450,7 @@ test("timeline and WAV output preserve speech and silence durations", async () =
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: silence, id: gap, durationMs: 250}, {type: speech, id: y, speaker: a, text: world}]",
 		{ registry: testRegistry() },
 	);
-	const job = {
+	const job: Job = {
 		id: "timeline",
 		status: "queued",
 		stage: "queued",
@@ -492,7 +497,7 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 		{ registry: testRegistry() },
 	);
 	const fake = new DeterministicProvider();
-	const make = (id) => ({
+	const make = (id): Job => ({
 		id,
 		status: "queued",
 		stage: "queued",
@@ -558,7 +563,7 @@ test("recovery recognizes an output published before the worker stopped", async 
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: silence, id: gap, durationMs: 10}]",
 		{ registry: testRegistry(), destination },
 	);
-	const job = {
+	const job: Job = {
 		id: "publish",
 		status: "running",
 		stage: "publish",
@@ -583,7 +588,7 @@ test("mixed-provider dialogue routes and renders each speaker", async () => {
 			["wayu", "deterministic-test"],
 		);
 		const store = new c.Store(fs.mkdtempSync(path.join(os.tmpdir(), "mixed-")));
-		const job = {
+		const job: Job = {
 			id: "mixed",
 			status: "queued",
 			stage: "queued",
@@ -626,7 +631,7 @@ test("registry versions isolate caches and resources close at shutdown", async (
 		["two", "v1"],
 		["three", "v2"],
 	]) {
-		const job = {
+		const job: Job = {
 			id,
 			status: "queued",
 			stage: "queued",
@@ -710,7 +715,7 @@ test("registry provider closes after synthesis fails", async () => {
 			},
 		},
 	};
-	const job = {
+	const job: Job = {
 		id: "failure",
 		status: "queued",
 		stage: "queued",
@@ -784,7 +789,7 @@ test("job checks every used provider before cached or new stems", async () => {
 		"version: 1\nspeakers:\n a: {provider: ready, voice: voice, speed: 1}\n b: {provider: first, voice: voice, speed: 1}\n c: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}, {type: speech, id: z, speaker: b, text: again}, {type: speech, id: w, speaker: c, text: end}]",
 		{ registry: providers },
 	);
-	const makeJob = (id) => ({
+	const makeJob = (id): Job => ({
 		id,
 		status: "queued",
 		stage: "queued",
@@ -841,7 +846,7 @@ test("render rejects a cached asset from a different synthesis identity", async 
 	);
 	const entry = snapshot.entries[0];
 	store.put(entry, c.wav(Buffer.from([2, 0])), "old-revision");
-	const job = {
+	const job: Job = {
 		id: "old-identity",
 		status: "running",
 		stage: "generated",
@@ -879,7 +884,7 @@ test("preflight reports unknown and unready providers together without publishin
 	);
 
 	snapshot.entries[1].provider = "missing";
-	const job = {
+	const job: Job = {
 		id: "blocked",
 		status: "queued",
 		stage: "queued",
@@ -924,7 +929,7 @@ test("all instantiated providers close when one close fails", async () => {
 		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]",
 		{ registry: providers },
 	);
-	const job = {
+	const job: Job = {
 		id: "close",
 		status: "queued",
 		stage: "queued",
@@ -970,7 +975,7 @@ test("mixed providers route distinct audio and close on cancellation", async () 
 		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: same}, {type: speech, id: y, speaker: b, text: same}, {type: speech, id: z, speaker: a, text: skipped}]",
 		{ registry: providers },
 	);
-	const job = {
+	const job: Job = {
 		id: "mixed",
 		status: "queued",
 		stage: "queued",
@@ -1016,7 +1021,7 @@ test("injected provider readiness blocks cached and new synthesis", async () => 
 			return c.wav(Buffer.from([1, 0]));
 		},
 	};
-	const job = {
+	const job: Job = {
 		id: "blocked-injected",
 		status: "queued",
 		stage: "queued",
@@ -1040,7 +1045,7 @@ test("identity-less injected providers never reuse another provider's audio", as
 		{ registry: testRegistry() },
 	);
 	for (const value of [1, 2]) {
-		const job = {
+		const job: Job = {
 			id: `injected-${value}`,
 			status: "queued",
 			stage: "queued",
@@ -1074,7 +1079,7 @@ test("synthesis error remains visible when cleanup also fails", async () => {
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
 		{ registry: testRegistry() },
 	);
-	const job = {
+	const job: Job = {
 		id: "both-errors",
 		status: "queued",
 		stage: "queued",
@@ -1131,7 +1136,7 @@ test("application registry keeps providers alive across jobs until shutdown", as
 		{ registry: providers },
 	);
 	for (const id of ["one", "two"]) {
-		const job = {
+		const job: Job = {
 			id,
 			status: "queued",
 			stage: "queued",
@@ -1212,7 +1217,7 @@ test("snapshots without providers fail clearly before synthesis", async () => {
 		{ registry: testRegistry() },
 	);
 	delete snapshot.entries[0].provider;
-	const job = {
+	const job: Job = {
 		id: "old",
 		status: "queued",
 		stage: "queued",

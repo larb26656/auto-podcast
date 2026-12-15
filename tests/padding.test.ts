@@ -1,5 +1,5 @@
 const { spawnSync } = require("node:child_process");
-const { test } = require("node:test");
+import { test } from "vitest";
 const assert = require("node:assert/strict");
 
 function lint(source) {
@@ -17,7 +17,9 @@ function lint(source) {
 	);
 }
 
-test("requires padding after types, interfaces, exported declarations, and if/else", () => {
+test("requires padding after types, interfaces, exported declarations, and if/else", {
+	timeout: 30000,
+}, () => {
 	for (const source of [
 		"type T = string;\nconst a = 1;\n",
 		"interface I {}\nconst a = 1;\n",

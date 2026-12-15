@@ -1,4 +1,4 @@
-const test = require("node:test");
+import { test } from "vitest";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -15,10 +15,10 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const store = new Store(dir);
 	const events = [];
-	let started;
-	const active = new Promise((resolve) => (started = resolve));
-	let finish;
-	const gate = new Promise((resolve) => (finish = resolve));
+	let started: () => void;
+	const active = new Promise<void>((resolve) => (started = resolve));
+	let finish: () => void;
+	const gate = new Promise<void>((resolve) => (finish = resolve));
 	const providers = await {
 		fake: {
 			voices: () => [{ id: "v", name: "v" }],
@@ -56,7 +56,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 	const running = worker({}, new Command(), app).finally(() => app.close());
 	try {
 		await active;
-		process.emit("SIGTERM");
+		(process.listeners("SIGTERM").at(-1) as () => void)();
 		assert.deepEqual(events, ["start"]);
 		finish();
 		await running;
@@ -153,7 +153,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 	try {
 		await assert.rejects(
 			(async () => {
-				let workError;
+				let workError: unknown;
 				try {
 					await worker({}, new Command(), app);
 				} catch (error) {
@@ -191,11 +191,11 @@ test("worker keeps its lock and handles repeated signals while providers close",
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-close-signal-"));
 	const previous = process.env.AUTO_PODCAST_DATA_DIR;
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
-	let finish, started;
-	const closing = new Promise((resolve) => {
+	let finish: () => void, started: () => void;
+	const closing = new Promise<void>((resolve) => {
 		started = resolve;
 	});
-	const gate = new Promise((resolve) => {
+	const gate = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
 	const providers = await {
@@ -218,7 +218,7 @@ test("worker keeps its lock and handles repeated signals while providers close",
 		await worker({}, new Command(), app);
 		const shutdown = app.close();
 		await closing;
-		process.emit("SIGTERM");
+		(process.listeners("SIGTERM").at(-1) as () => void)();
 		assert.equal(new Store(dir).claim(), undefined);
 		finish();
 		await assert.rejects(shutdown, /close failed/);

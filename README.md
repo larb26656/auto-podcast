@@ -13,7 +13,7 @@ npm run build
 node dist/cli.js readiness --json
 ```
 
-The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks provider dependencies and FFmpeg; it does not perform synthesis. Run `npm test` for the ordinary test suite; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
+The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks provider dependencies and FFmpeg; it does not perform synthesis. Run `npm test` to build the CLI and run the Vitest suite, and `npm run typecheck` to check source and tests; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
 
 ### Linked CLI and agent skill
 
