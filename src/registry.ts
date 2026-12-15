@@ -14,7 +14,9 @@ export type ProviderDefinition = {
 
 export type Registry = Record<string, ProviderDefinition>;
 
-export function registry(): Registry {
+export function registry(
+	options: { includeTestProviders?: boolean } = {},
+): Registry {
 	const test = process.env.WAYU_TEST_PROVIDER === "1";
 	const providers: Registry = {
 		wayu: {
@@ -42,7 +44,7 @@ export function registry(): Registry {
 			},
 		},
 	};
-	if (test)
+	if (test && options.includeTestProviders !== false)
 		providers["deterministic-test"] = {
 			voices: () => [{ id: "test", name: "Test voice" }],
 			cacheIdentity: "deterministic-test-v1",
