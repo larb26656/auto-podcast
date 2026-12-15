@@ -27,7 +27,6 @@ Save this as `dialogue.yml`:
 
 ```yaml
 version: 1
-seed: 42
 speakers:
   host:
     provider: wayu
@@ -49,15 +48,27 @@ script:
     id: reply
     speaker: guest
     text: "สวัสดีค่ะ ยินดีที่ได้มาพูดคุยกัน"
+```
+
+Each speaker requires `provider: wayu`, a listed voice ID, and a numeric speed from 0.5 to 2 inclusive; 1 is normal speed. Each script entry needs a unique non-empty ID. Speech references a speaker and non-empty text; silence uses an integer `durationMs` from 0 to 600000.
+
+List production providers with `node dist/cli.js providers --json` and inspect voice IDs and names with `node dist/cli.js providers wayu --json`. `node dist/cli.js voices --json` is a compatibility alias for the Wayu catalogue.
+
+### Defaults and optional YAML
+
+Without export settings, output format defaults to `wav`, no destination is published, and overwrite defaults to `false`. The completed file remains in the job directory. Relative destination paths resolve against the current working directory.
+
+For repeatable configuration, add these optional top-level fields to the example above:
+
+```yaml
+seed: 42
 export:
   format: mp3
   destination: dialogue.mp3
   overwrite: false
 ```
 
-List production providers with `node dist/cli.js providers --json` and inspect their voice IDs and names with `node dist/cli.js providers wayu --json`. The existing `node dist/cli.js voices --json` command lists Wayu voice IDs. Each speaker requires `provider: wayu`, a listed voice, and a numeric speed from 0.5 to 2 inclusive; 1 is normal speed. Each entry needs a unique non-empty ID. Speech references a speaker and non-empty text; silence uses an integer `durationMs` from 0 to 600000. The optional integer top-level seed defaults to 0; a speech entry can override its derived seed with its own integer `seed`. Seeds reduce variation but do not guarantee identical audio across environments.
-
-The export block is optional: format defaults to `wav`, and without a destination the file remains in the job directory. Relative destination paths resolve against the current working directory. CLI `--format` and `--output` override the YAML settings; `--overwrite` permits replacing an existing destination.
+The top-level integer `seed` defaults to 0. A speech entry can set its own integer `seed` to override its derived seed. Seeds reduce variation but do not guarantee identical audio across environments. CLI `--format` and `--output` take precedence over the corresponding YAML export settings; `--overwrite` enables replacement even when YAML sets `overwrite: false`.
 
 ## Create an MP3
 
@@ -66,7 +77,7 @@ node dist/cli.js compile dialogue.yml --json
 node dist/cli.js submit dialogue.yml --format mp3 --output dialogue.mp3 --json
 ```
 
-`compile` validates the script and prints its compiled snapshot. `submit` snapshots it, queues the job and starts a detached worker; its response contains a `jobId`, not the finished audio. Replace `JOB_ID` below with that value:
+The `--format` and `--output` flags choose MP3 and publish it to `dialogue.mp3`; add `--overwrite` to replace an existing destination. `compile` validates the script and prints its compiled snapshot. `submit` snapshots it, queues the job and starts a detached worker; its response contains a `jobId`, not the finished audio. Replace `JOB_ID` below with that value:
 
 ```sh
 node dist/cli.js status JOB_ID --json
