@@ -242,6 +242,7 @@ test("CLI submits a snapshot and completes asynchronously across processes", {
 		});
 		job = JSON.parse(status.stdout);
 		if (["completed", "failed", "cancelled"].includes(job.status)) break;
+
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 	assert.equal(job.status, "completed");
@@ -327,6 +328,7 @@ test("generation assets can be rendered separately and cleaned explicitly", {
 	for (let i = 0; i < 100; i++) {
 		job = JSON.parse(run("status", id).stdout);
 		if (["completed", "failed"].includes(job.status)) break;
+
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 	assert.equal(job.status, "completed");
@@ -438,6 +440,7 @@ test("failed synthesis preserves prior clips for a targeted retry", async () => 
 	await c.runJob(store, first, {
 		async synthesize(clip) {
 			if (clip.id === "y") throw Error("failed clip");
+
 			return fake.synthesize(clip);
 		},
 	});

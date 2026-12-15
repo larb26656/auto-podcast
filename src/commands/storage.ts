@@ -18,14 +18,17 @@ export function clean(_options: unknown, command: Command) {
 		const fd = store.claim();
 		if (fd === undefined)
 			throw new Error("Cannot clean while a worker is active");
+
 		try {
 			if (!options.cache && !options.jobs)
 				throw new Error("Specify --cache or --jobs");
+
 			if (options.cache)
 				fs.rmSync(path.join(store.dir, "cache"), {
 					recursive: true,
 					force: true,
 				});
+
 			if (options.jobs) {
 				store.clearJobs();
 				fs.rmSync(path.join(store.dir, "jobs"), {
@@ -33,6 +36,7 @@ export function clean(_options: unknown, command: Command) {
 					force: true,
 				});
 			}
+
 			fs.mkdirSync(path.join(store.dir, "cache"), { recursive: true });
 			fs.mkdirSync(path.join(store.dir, "jobs"), { recursive: true });
 			return out({ cleaned: true });

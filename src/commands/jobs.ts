@@ -66,6 +66,7 @@ export function status(file: string, _options: unknown, command: Command) {
 	return execute(command, ({ store, out }) => {
 		const job = store.get(file);
 		if (!job) throw new Error("job not found");
+
 		return out(job);
 	});
 }
@@ -76,6 +77,7 @@ export function cancel(file: string, _options: unknown, command: Command) {
 	return execute(command, ({ store, out }) => {
 		const j = store.get(file);
 		if (!j) throw new Error("job not found");
+
 		store.cancel(j.id);
 		return out({ jobId: j.id, status: "cancellation-requested" });
 	});

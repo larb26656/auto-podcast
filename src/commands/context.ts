@@ -10,6 +10,7 @@ export type CliOptions = {
 	cache?: boolean;
 	jobs?: boolean;
 };
+
 export type Context = {
 	options: CliOptions;
 	store: Store;

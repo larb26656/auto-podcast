@@ -11,11 +11,13 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 		j.progress.completed = 0;
 		for (const e of j.snapshot.entries) {
 			if (e.type !== "speech") continue;
+
 			if (s.get(j.id)?.cancel) {
 				j.status = "cancelled";
 				s.update(j);
 				return j;
 			}
+
 			j.progress.current = e.id;
 			s.update(j);
 			let b: Buffer | undefined = s.cache(e);
@@ -23,6 +25,7 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 				b = await provider.synthesize(e);
 				s.put(e, b);
 			}
+
 			j.assets ??= {};
 			j.assets[e.id] = s.cachePath(e);
 			j.progress.completed++;
@@ -30,6 +33,7 @@ export async function generate(s: Store, j: Job, p?: Provider) {
 		}
 		delete j.progress.current;
 		if (s.get(j.id)?.cancel) j.status = "cancelled";
+
 		j.stage = "generated";
 		s.update(j);
 		return j;
@@ -41,11 +45,14 @@ export async function render(s: Store, j: Job) {
 	const a: Record<string, Buffer> = {};
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
+
 		const asset = j.assets?.[entry.id];
 		if (!asset) continue;
+
 		if (path.isAbsolute(asset)) {
 			if (path.basename(asset) !== path.basename(s.cachePath(entry)))
 				throw new Error(`Asset for ${entry.id} does not match the snapshot`);
+
 			a[entry.id] = fs.readFileSync(asset);
 		} else {
 			// Read assets from jobs created by older versions.
@@ -91,6 +98,7 @@ export async function render(s: Store, j: Job) {
 				`FFmpeg failed: ${result.stderr?.toString() || result.error?.message}`,
 			);
 	} else fs.writeFileSync(out, all);
+
 	j.output = out;
 	if (j.snapshot.export.destination) {
 		if (
@@ -100,6 +108,7 @@ export async function render(s: Store, j: Job) {
 			throw new Error(
 				`Destination already exists: ${j.snapshot.export.destination}`,
 			);
+
 		j.stage = "publish";
 		s.update(j);
 		const destination = j.snapshot.export.destination;
@@ -118,6 +127,7 @@ export async function render(s: Store, j: Job) {
 			fs.rmSync(temp, { force: true });
 		}
 	}
+
 	j.stage = "done";
 	j.status = "completed";
 	s.update(j);
@@ -146,6 +156,7 @@ export async function runJob(s: Store, j: Job, p?: Provider) {
 			return;
 		}
 	}
+
 	j.status = "running";
 	delete j.error;
 	s.update(j);

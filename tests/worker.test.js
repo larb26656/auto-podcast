@@ -23,6 +23,7 @@ async function until(read, predicate, timeout = 15000) {
 	while (Date.now() < end) {
 		const value = read();
 		if (predicate(value)) return value;
+
 		await new Promise((resolve) => setTimeout(resolve, 30));
 	}
 	throw new Error("Timed out waiting for worker");

@@ -18,6 +18,7 @@ export const VOICES = [
 export const MODEL_REVISION = "8196688df56a8d08ccfa186505343adff412ab6b";
 export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
 export type Format = "wav" | "mp3";
+
 export type Speech = {
 	type: "speech";
 	id: string;
@@ -28,8 +29,11 @@ export type Speech = {
 	seed: number;
 	provider: string;
 };
+
 export type Silence = { type: "silence"; id: string; durationMs: number };
+
 export type Entry = Speech | Silence;
+
 export type Transcript = {
 	schemaVersion: 1;
 	seed: number;
@@ -37,6 +41,7 @@ export type Transcript = {
 	entries: Entry[];
 	export: { format: Format; destination?: string; overwrite?: boolean };
 };
+
 export type Diagnostic = {
 	code: string;
 	message: string;
@@ -44,6 +49,7 @@ export type Diagnostic = {
 	line?: number;
 	column?: number;
 };
+
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
 export function compile(
 	source: string,
@@ -55,6 +61,7 @@ export function compile(
 	const at = (n: any) => {
 		const p = n?.range?.[0];
 		if (typeof p !== "number" || !lc) return {};
+
 		const x = lc.linePos(p);
 		return { line: x.line, column: x.col };
 	};
@@ -78,8 +85,10 @@ export function compile(
 			});
 	if (d?.version !== 1)
 		add("SCHEMA_VERSION", "version must be 1", doc.get("version", true));
+
 	const seed = d?.seed ?? 0;
 	if (!int(seed)) add("SEED", "seed must be an integer", doc.get("seed", true));
+
 	const speakers = d?.speakers;
 	if (
 		!speakers ||
@@ -88,13 +97,16 @@ export function compile(
 		!Object.keys(speakers).length
 	)
 		add("SPEAKERS", "speakers must be non-empty", doc.get("speakers", true));
+
 	const out: any = Object.create(null);
 	for (const [n, s] of Object.entries<any>(speakers || {})) {
 		const speakerNode = doc.getIn(["speakers", n], true);
 		if (s?.provider !== "wayu")
 			add("PROVIDER", `unknown provider for ${n}`, speakerNode);
+
 		if (!VOICES.includes(s?.voice))
 			add("VOICE", `unknown voice ${s?.voice}`, speakerNode);
+
 		if (
 			typeof s?.speed !== "number" ||
 			!Number.isFinite(s.speed) ||
@@ -102,11 +114,13 @@ export function compile(
 			s.speed > 2
 		)
 			add("SPEED", `speed for ${n} must be 0.5–2`, speakerNode);
+
 		out[n] = { provider: s?.provider, voice: s?.voice, speed: s?.speed };
 	}
 	const list = d?.script ?? d?.entries;
 	if (!Array.isArray(list) || !list.length)
 		add("SCRIPT", "script must be a non-empty list");
+
 	const ids = new Set<string>(),
 		entries: Entry[] = [];
 	for (const [index, c] of (Array.isArray(list) ? list : []).entries()) {
@@ -120,14 +134,18 @@ export function compile(
 				`clip IDs must be unique and non-empty (${c?.id ?? ""})`,
 				entryNode,
 			);
+
 		ids.add(c?.id);
 		if (c?.type === "speech") {
 			if (!out[c.speaker])
 				add("SPEAKER", `unknown speaker ${c.speaker}`, entryNode);
+
 			if (typeof c.text !== "string" || !c.text.trim())
 				add("TEXT", `speech ${c.id} needs text`, entryNode);
+
 			if (c.seed !== undefined && !int(c.seed))
 				add("SEED", `seed for ${c.id} must be an integer`, entryNode);
+
 			const s = int(c.seed)
 				? c.seed
 				: crypto
@@ -152,11 +170,13 @@ export function compile(
 					`silence ${c.id} durationMs must be 0–600000`,
 					entryNode,
 				);
+
 			entries.push({ type: "silence", id: c.id, durationMs: c.durationMs });
 		} else add("TYPE", `unknown entry type at ${c?.id ?? ""}`, entryNode);
 	}
 	const f = settings?.format ?? d?.export?.format ?? "wav";
 	if (f !== "wav" && f !== "mp3") add("FORMAT", "format must be wav or mp3");
+
 	const destination = settings?.destination ?? d?.export?.destination;
 	const overwrite = settings?.overwrite ?? d?.export?.overwrite ?? false;
 	if (
@@ -168,12 +188,15 @@ export function compile(
 			"destination must be a non-empty path",
 			doc.get("export", true),
 		);
+
 	if (typeof overwrite !== "boolean")
 		add("OVERWRITE", "overwrite must be a boolean", doc.get("export", true));
+
 	if (ds.length)
 		throw Object.assign(new Error(ds.map((x) => x.message).join("; ")), {
 			diagnostics: ds,
 		});
+
 	return Object.freeze({
 		schemaVersion: 1,
 		seed,

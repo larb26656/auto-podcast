@@ -20,6 +20,7 @@ function command(name: string, description: string, argument?: string) {
 		.description(description)
 		.option("--json", "output compact JSON");
 	if (argument) sub.argument(argument);
+
 	return sub;
 }
 command("compile", "Compile a YAML dialogue", "<file>").action(compileFile);
@@ -53,6 +54,7 @@ command("worker", "Process queued jobs").action(worker);
 
 program.parseAsync(process.argv).catch((error: unknown) => {
 	if (error instanceof CommanderError && error.exitCode === 0) return;
+
 	const message =
 		error instanceof Error
 			? error.message.replace(/^error: /, "")

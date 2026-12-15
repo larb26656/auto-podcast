@@ -50,7 +50,29 @@ if (files.length) {
 			{ stdio: "inherit" },
 		);
 		if (result.error) throw result.error;
+
 		if (result.status !== 0) process.exitCode = 1;
+
+		for (const name of files.filter((file) => /\.[cm]?[jt]sx?$/.test(file))) {
+			const eslint = spawnSync(
+				process.execPath,
+				[
+					require
+						.resolve("eslint/package.json")
+						.replace(/package\.json$/, "bin/eslint.js"),
+					"--stdin",
+					"--stdin-filename",
+					name,
+				],
+				{
+					input: execFileSync("git", ["show", `:${name}`]),
+					stdio: ["pipe", "inherit", "inherit"],
+				},
+			);
+			if (eslint.error) throw eslint.error;
+
+			if (eslint.status !== 0) process.exitCode = 1;
+		}
 	} finally {
 		fs.rmSync(temp, { recursive: true, force: true });
 	}

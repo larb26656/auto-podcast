@@ -12,9 +12,12 @@
 		"cli": "npm run build && node dist/cli.js",
 		"format": "biome format --write .",
 		"format:check": "biome format .",
-		"lint": "biome lint .",
+		"lint": "npm run lint:biome && npm run lint:padding",
 		"typecheck": "tsc --noEmit",
-		"hooks:install": "lefthook install"
+		"hooks:install": "lefthook install",
+		"lint:biome": "biome lint .",
+		"lint:padding": "eslint .",
+		"lint:padding:fix": "eslint . --fix"
 	},
 	"keywords": [],
 	"author": "",
@@ -26,9 +29,12 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.11",
+		"@stylistic/eslint-plugin": "^6.1.0",
 		"@types/node": "^26.6.12",
+		"eslint": "^10.17.0",
 		"lefthook": "^2.3.3",
-		"typescript": "^7.0.2"
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.76.0"
 	},
 	"engines": {
 		"node": ">=24"

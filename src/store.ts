@@ -21,6 +21,7 @@ export type Job = {
 	assets?: Record<string, string>;
 	plan?: any;
 };
+
 export class Store {
 	dir: string;
 	private db: DatabaseSync;
@@ -49,10 +50,12 @@ export class Store {
 					);
 					for (const job of jobs) insert.run(job.id, JSON.stringify(job));
 				}
+
 				this.db
 					.prepare("INSERT INTO metadata (key) VALUES ('legacy-imported')")
 					.run();
 			}
+
 			this.db.exec("COMMIT");
 		} catch (error) {
 			this.db.exec("ROLLBACK");
@@ -102,6 +105,7 @@ export class Store {
 	cache(c: Speech) {
 		const f = this.cachePath(c);
 		if (!fs.existsSync(f)) return undefined;
+
 		const audio = fs.readFileSync(f);
 		try {
 			pcmData(audio);
@@ -119,6 +123,7 @@ export class Store {
 	}
 	claim(): number | undefined {
 		if (this.lockDb) return undefined;
+
 		const db = new DatabaseSync(path.join(this.dir, "worker-lock.sqlite"));
 		try {
 			db.exec("PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
@@ -128,6 +133,7 @@ export class Store {
 			db.close();
 			if ((error.errcode & 255) === 5 || (error.errcode & 255) === 6)
 				return undefined;
+
 			throw error;
 		}
 	}

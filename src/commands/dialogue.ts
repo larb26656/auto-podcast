@@ -24,20 +24,26 @@ export function renderFile(file: string, _options: unknown, command: Command) {
 			};
 		if (!["wav", "mp3"].includes(options.format ?? j.snapshot.export?.format))
 			throw new Error("format must be wav or mp3");
+
 		if (
 			typeof j.snapshot.export?.overwrite !== "boolean" &&
 			j.snapshot.export?.overwrite !== undefined
 		)
 			throw new Error("overwrite must be a boolean");
+
 		if (options.format) {
 			const format = options.format;
 			if (format !== "wav" && format !== "mp3")
 				throw new Error("format must be wav or mp3");
+
 			j.snapshot.export.format = format;
 		}
+
 		if (options.output)
 			j.snapshot.export.destination = path.resolve(options.output!);
+
 		if (options.overwrite) j.snapshot.export.overwrite = true;
+
 		store.add(j);
 		try {
 			await render(store, j);

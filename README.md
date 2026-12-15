@@ -111,3 +111,13 @@ lockfiles, `dist`, and dependencies are excluded. The pre-commit hook checks
 the staged contents of relevant files for formatting and lint errors. It does
 not rewrite or stage files; fix problems in your working tree and stage your
 changes yourself. Unstaged edits do not affect what the hook checks.
+
+ESLint checks for a blank line after type aliases and interfaces, including
+exported declarations, and after an `if`/`else` before the next statement.
+The `else` remains attached to its `if`. `npm run lint:padding` checks these
+rules and `npm run lint:padding:fix` applies their whitespace fixes. The
+Stylistic rule classifies `export type` and `export interface` as exports, so a
+small companion rule covers those declarations without requiring padding after
+all exports. It requires padding before an immediately following comment too;
+no padding is required at the end of a file. TypeScript 6 is used because the
+ESLint TypeScript parser's supported peer range does not yet include 7.

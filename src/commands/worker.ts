@@ -13,6 +13,7 @@ export async function worker(_options: unknown, command: Command) {
 		);
 		process.disconnect?.();
 	}
+
 	for (let i = 0; fd === undefined && i < 20; i++) {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		fd = store.claim();
@@ -22,6 +23,7 @@ export async function worker(_options: unknown, command: Command) {
 		process.exitCode = 1;
 		return;
 	}
+
 	const provider =
 		process.env.WAYU_TEST_PROVIDER === "1"
 			? new DeterministicProvider()
@@ -39,12 +41,15 @@ export async function worker(_options: unknown, command: Command) {
 					)
 				)
 					break;
+
 				continue;
 			}
+
 			await runJob(store, j, provider);
 		}
 	} finally {
 		if (provider instanceof WayuProvider) provider.close();
+
 		store.release(fd);
 	}
 }

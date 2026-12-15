@@ -29,6 +29,7 @@ export function wav(p: Buffer) {
 export interface Provider {
 	synthesize(c: Speech): Promise<Buffer>;
 }
+
 export class DeterministicProvider implements Provider {
 	async synthesize(c: Speech) {
 		const testMode = process.env.WAYU_TEST_PROVIDER === "1";
@@ -43,10 +44,12 @@ export class DeterministicProvider implements Provider {
 					pid: process.pid,
 				}) + "\n",
 			);
+
 		if (testMode && process.env.WAYU_TEST_DELAY_MS)
 			await new Promise((resolve) =>
 				setTimeout(resolve, Number(process.env.WAYU_TEST_DELAY_MS)),
 			);
+
 		const ms = Math.max(100, Math.round((c.text.length * 35) / c.speed)),
 			b = Buffer.alloc(Math.round((24000 * ms) / 1000) * 2),
 			h = crypto
@@ -68,6 +71,7 @@ export class DeterministicProvider implements Provider {
 					pid: process.pid,
 				}) + "\n",
 			);
+
 		return wav(b);
 	}
 }
@@ -98,11 +102,14 @@ export class WayuProvider implements Provider {
 				.createInterface({ input: this.child.stdout })
 				[Symbol.asyncIterator]();
 		}
+
 		this.child.stdin.write(JSON.stringify(c) + "\n");
 		const response = await this.lines!.next();
 		if (response.done) throw new Error(`Wayu provider exited: ${this.errors}`);
+
 		const result = JSON.parse(response.value);
 		if (result.error) throw new Error(`Wayu provider failed: ${result.error}`);
+
 		return Buffer.from(result.audio, "base64");
 	}
 	close() {
@@ -134,6 +141,7 @@ export function pcmData(audio: Buffer): Buffer {
 		audio.readUInt32LE(4) + 8 !== audio.length
 	)
 		throw new Error("Invalid WAV asset");
+
 	let format = false;
 	let data: Buffer | undefined;
 	for (let offset = 12; offset + 8 <= audio.length; ) {
@@ -141,6 +149,7 @@ export function pcmData(audio: Buffer): Buffer {
 		const size = audio.readUInt32LE(offset + 4);
 		const start = offset + 8;
 		if (start + size > audio.length) throw new Error("Truncated WAV asset");
+
 		if (id === "fmt ") {
 			if (
 				size < 16 ||
@@ -150,11 +159,14 @@ export function pcmData(audio: Buffer): Buffer {
 				audio.readUInt16LE(start + 14) !== 16
 			)
 				throw new Error("WAV asset must be mono 24 kHz PCM 16-bit");
+
 			format = true;
 		} else if (id === "data") data = audio.subarray(start, start + size);
+
 		offset = start + size + (size % 2);
 	}
 	if (!format || !data || data.length % 2) throw new Error("Invalid WAV asset");
+
 	return data;
 }
 export function plan(t: Transcript, a: Record<string, Buffer>) {
@@ -172,6 +184,7 @@ export function plan(t: Transcript, a: Record<string, Buffer>) {
 		} else {
 			if (!a[e.id])
 				throw Error(`missing asset ${e.id}; generate it before rendering`);
+
 			const ms = Math.round((pcmData(a[e.id]).length / 48000) * 1000);
 			entries.push({
 				type: "speech",
