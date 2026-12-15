@@ -494,3 +494,179 @@ test("recovery recognizes an output published before the worker stopped", async 
 	assert.equal(store.get(job.id).status, "completed");
 	assert.equal(fs.readFileSync(destination, "utf8"), "already published");
 });
+
+test("mixed-provider dialogue routes and renders each speaker", async () => {
+	const source =
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\n b: {provider: deterministic-test, voice: test, speed: 1.5}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]";
+	const previous = process.env.WAYU_TEST_PROVIDER;
+	process.env.WAYU_TEST_PROVIDER = "1";
+	try {
+		const snapshot = c.compile(source);
+		assert.deepEqual(
+			snapshot.entries.map((e) => e.provider),
+			["wayu", "deterministic-test"],
+		);
+		const store = new c.Store(fs.mkdtempSync(path.join(os.tmpdir(), "mixed-")));
+		const job = {
+			id: "mixed",
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 2 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job);
+		assert.equal(job.status, "completed", job.error?.message);
+		assert.equal(fs.readFileSync(job.output).toString("ascii", 0, 4), "RIFF");
+	} finally {
+		if (previous === undefined) delete process.env.WAYU_TEST_PROVIDER;
+		else process.env.WAYU_TEST_PROVIDER = previous;
+	}
+});
+
+test("registry versions isolate caches and resources close after jobs", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "registry-"));
+	const store = new c.Store(dir);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	let calls = 0,
+		closed = 0;
+	const definition = (version) => ({
+		cacheIdentity: version,
+		voices: () => [{ id: "f_young_clear", name: "Clear" }],
+		readiness: () => ({ ready: true }),
+		create: () => ({
+			async synthesize(clip) {
+				calls++;
+				return new c.DeterministicProvider().synthesize(clip);
+			},
+			close() {
+				closed++;
+			},
+		}),
+	});
+	for (const [id, version] of [
+		["one", "v1"],
+		["two", "v1"],
+		["three", "v2"],
+	]) {
+		const job = {
+			id,
+			status: "queued",
+			stage: "queued",
+			progress: { completed: 0, total: 1 },
+			snapshot,
+			created: Date.now(),
+		};
+		store.add(job);
+		await c.runJob(store, job, { wayu: definition(version) });
+		assert.equal(job.status, "completed", job.error?.message);
+	}
+	assert.equal(calls, 2);
+	assert.equal(closed, 2);
+});
+
+test("provider catalogue errors retain source diagnostics", () => {
+	const source =
+		"version: 1\nspeakers:\n a: {provider: custom, voice: nope, speed: 1}\nscript: [{type: silence, id: gap, durationMs: 1}]";
+	const definition = {
+		cacheIdentity: "v1",
+		voices: () => [{ id: "valid", name: "Valid" }],
+		readiness: () => ({ ready: true }),
+		create: () => new c.DeterministicProvider(),
+	};
+	assert.throws(
+		() =>
+			c.compile(source, {
+				file: "dialogue.yml",
+				registry: { custom: definition },
+			}),
+		(e) =>
+			e.diagnostics.some(
+				(d) => d.code === "VOICE" && d.line === 3 && d.file === "dialogue.yml",
+			),
+	);
+	assert.throws(
+		() =>
+			c.compile(source, {
+				registry: {
+					custom: {
+						...definition,
+						voices: () => {
+							throw Error("offline");
+						},
+					},
+				},
+			}),
+		(e) =>
+			e.diagnostics.some(
+				(d) => d.code === "VOICE_LIST" && /offline/.test(d.message),
+			),
+	);
+	assert.throws(
+		() => c.compile(source, { registry: {} }),
+		(e) => e.diagnostics.some((d) => d.code === "PROVIDER"),
+	);
+});
+
+test("registry provider closes after synthesis fails", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "provider-fail-")),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+	);
+	let closed = false;
+	const definition = {
+		cacheIdentity: "failure-v1",
+		voices: () => [],
+		readiness: () => ({ ready: true }),
+		create: () => ({
+			async synthesize() {
+				throw Error("unavailable");
+			},
+			close() {
+				closed = true;
+			},
+		}),
+	};
+	const job = {
+		id: "failure",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, { wayu: definition });
+	assert.equal(job.status, "failed");
+	assert.equal(closed, true);
+});
+
+test("CLI compiles mixed speakers and reports invalid provider voices", () => {
+	const { spawnSync } = require("node:child_process");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "provider-cli-"));
+	const file = path.join(dir, "dialogue.yml");
+	const source =
+		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\n b: {provider: deterministic-test, voice: test, speed: 1.5}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]";
+	const run = () =>
+		spawnSync(
+			process.execPath,
+			[path.resolve(__dirname, "../dist/cli.js"), "compile", file, "--json"],
+			{ encoding: "utf8", env: { ...process.env, WAYU_TEST_PROVIDER: "1" } },
+		);
+	fs.writeFileSync(file, source);
+	const result = run();
+	assert.equal(result.status, 0, result.stdout);
+	assert.deepEqual(
+		JSON.parse(result.stdout).entries.map((e) => e.provider),
+		["wayu", "deterministic-test"],
+	);
+	fs.writeFileSync(file, source.replace("voice: test", "voice: invalid"));
+	const invalid = run();
+	assert.notEqual(invalid.status, 0);
+	assert.match(invalid.stdout, /unknown voice invalid/);
+});

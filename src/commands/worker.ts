@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { runJob, DeterministicProvider, WayuProvider } from "../core";
+import { runJob } from "../core";
 import { context } from "./context";
 
 export async function worker(_options: unknown, command: Command) {
@@ -24,10 +24,6 @@ export async function worker(_options: unknown, command: Command) {
 		return;
 	}
 
-	const provider =
-		process.env.WAYU_TEST_PROVIDER === "1"
-			? new DeterministicProvider()
-			: new WayuProvider();
 	try {
 		for (;;) {
 			const j: any = store.jobs.find(
@@ -45,11 +41,9 @@ export async function worker(_options: unknown, command: Command) {
 				continue;
 			}
 
-			await runJob(store, j, provider);
+			await runJob(store, j);
 		}
 	} finally {
-		if (provider instanceof WayuProvider) provider.close();
-
 		store.release(fd);
 	}
 }

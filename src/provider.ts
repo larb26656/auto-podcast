@@ -28,6 +28,7 @@ export function wav(p: Buffer) {
 }
 export interface Provider {
 	synthesize(c: Speech): Promise<Buffer>;
+	close?(): void | Promise<void>;
 }
 
 export class DeterministicProvider implements Provider {
@@ -116,7 +117,7 @@ export class WayuProvider implements Provider {
 		this.child?.stdin.end();
 	}
 }
-export function key(c: Speech) {
+export function key(c: Speech, identity?: string) {
 	return crypto
 		.createHash("sha256")
 		.update(
@@ -125,7 +126,11 @@ export function key(c: Speech) {
 				c.voice,
 				c.speed,
 				c.seed,
-				c.provider,
+				c.provider ?? "wayu",
+				identity ??
+					(process.env.WAYU_TEST_PROVIDER === "1"
+						? "deterministic-test-v1"
+						: `${MODEL_REVISION}:${PROVIDER_REVISION}`),
 				MODEL_REVISION,
 				PROVIDER_REVISION,
 				process.env.WAYU_TEST_PROVIDER === "1" ? "deterministic-test" : "wayu",
