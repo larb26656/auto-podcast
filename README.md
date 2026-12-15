@@ -2,7 +2,9 @@
 
 ![Pixel art of a robot wearing headphones beside a microphone and the words Auto Podcast](docs/images/auto-podcast.png)
 
-Auto Podcast turns a structured YAML dialogue into local Thai speech with the Wayu model and assembles it into a WAV or MP3. It makes podcast production repeatable: keep speakers, text, timing, and export settings in a script instead of manually recreating each clip and edit.
+Auto Podcast is a CLI that lets AI agents generate podcasts from structured dialogue through a deterministic workflow.
+
+It turns structured YAML dialogue into local Thai speech with the Wayu model and assembles it into a WAV or MP3. Keep speakers, text, timing, and export settings in a script instead of manually recreating each clip and edit.
 
 Stable entry IDs and seeds make the workflow reproducible, and matching speech clips can be reused from the cache when scripts are reordered or unchanged. Seeds reduce variation but do not guarantee bit-identical synthesized audio across environments. Submission runs asynchronously; jobs and cached speech clips live in `$AUTO_PODCAST_DATA_DIR`, or `~/.auto-podcast` by default.
 
