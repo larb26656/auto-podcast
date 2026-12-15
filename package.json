@@ -1,14 +1,14 @@
 {
   "name": "wayu-dialogue-poc",
   "version": "1.0.0",
-  "description": "Render a transcript with Wayu-Paxa-TTS-Edge locally on CPU. `transcript.json` is the source of truth: `schemaVersion: 1`, integer `seed`, named `speakers` with model `voice` and `speed`, and ordered `clips` with unique stable IDs. A speech clip has `speaker` and nonempty `text`; a silence clip has integer `durationMs`. Clips are concatenated in order with no implicit gaps. Speed is restricted to 0.5–2.0 and silence to 0–600000 ms.",
+  "description": "Compile YAML dialogue and produce local audio with Wayu.",
   "main": "dist/cli.js",
   "directories": {
     "doc": "docs"
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test tests/core.test.js",
+    "test": "npm run build && node --test tests/*.test.js",
     "cli": "npm run build && node dist/cli.js"
   },
   "keywords": [],
@@ -21,5 +21,8 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
