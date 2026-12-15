@@ -1,0 +1,7 @@
+dist/
+node_modules/
+.wayu-dialogue/
+.cache/
+__pycache__/
+*.mp3
+*.wav

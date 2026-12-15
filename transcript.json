@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "seed": 20261214,
+  "speakers": {
+    "mali": {"voice": "f_young_clear", "speed": 1.0},
+    "ton": {"voice": "m_young_clear", "speed": 1.0}
+  },
+  "clips": [
+    {"id": "hello", "type": "speech", "speaker": "mali", "text": "สวัสดีค่ะต้น วันนี้เราจะไปเที่ยวที่ไหนกันดี"},
+    {"id": "pause-1", "type": "silence", "durationMs": 400},
+    {"id": "reply", "type": "speech", "speaker": "ton", "text": "สวัสดีครับมะลิ ไปเดินเล่นที่สวนสาธารณะกันไหมครับ"},
+    {"id": "pause-2", "type": "silence", "durationMs": 400},
+    {"id": "closing", "type": "speech", "speaker": "mali", "text": "ดีเลยค่ะ อากาศกำลังสบาย แล้วเจอกันนะคะ"}
+  ]
+}
