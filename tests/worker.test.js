@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { Store, compile } = require("../dist/core");
+const testRegistry = () => require("../dist/providers/registry").registry();
 const cli = path.resolve(__dirname, "../dist/cli.js");
 
 function invoke(args, env) {
@@ -31,6 +32,7 @@ async function until(read, predicate, timeout = 15000) {
 function snapshot(text = "hello") {
 	return compile(
 		`version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: first, speaker: a, text: ${text}}, {type: speech, id: second, speaker: a, text: second}]`,
+		{ registry: testRegistry() },
 	);
 }
 

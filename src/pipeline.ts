@@ -1,40 +1,23 @@
-import { registry, Registry } from "./registry";
+import type { Registry } from "./registry";
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { VOICES, MODEL_REVISION } from "./providers/wayu";
+import { MODEL_REVISION } from "./providers/wayu";
 import type { Provider } from "./providers/types";
 import { wav, pcmData } from "./audio/wav";
 import { plan } from "./audio/plan";
 import { Store, Job } from "./store";
-function resolveProviders(j: Job, p?: Provider | Registry): Registry {
-	if (!p) return registry();
-
-	if (!("synthesize" in p) || typeof p.synthesize !== "function")
-		return p as Registry;
-
-	const injected = p as Provider;
-	const identity = injected.cacheIdentity ?? `uncached:${randomUUID()}`;
-	return Object.fromEntries(
-		j.snapshot.entries
-			.filter((entry) => entry.type === "speech")
-			.map((entry) => [
-				entry.provider ?? "wayu",
-				{
-					voices: () => [],
-					cacheIdentity: identity,
-					create: () => injected,
-					readiness: () => injected.readiness?.() ?? { ready: true },
-				},
-			]),
-	);
+function requireRegistry(providers: Registry): void {
+	if (
+		!providers ||
+		("synthesize" in providers && typeof providers.synthesize === "function")
+	)
+		throw new TypeError("A provider registry is required");
 }
-export async function generate(s: Store, j: Job, p?: Provider | Registry) {
-	const providers = resolveProviders(j, p);
+export async function generate(s: Store, j: Job, providers: Registry) {
+	requireRegistry(providers);
 	const instances = new Map<string, Provider>();
-	let primaryError: { value: unknown } | undefined;
-	try {
+	{
 		j.stage = "generate";
 		j.progress.completed = 0;
 		delete j.progress.current;
@@ -92,7 +75,7 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 			if (!b) {
 				let provider = instances.get(name);
 				if (!provider) {
-					provider = definition.create();
+					provider = definition.instance ?? definition.create();
 					instances.set(name, provider);
 				}
 
@@ -111,39 +94,11 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 		j.stage = "generated";
 		s.update(j);
 		return j;
-	} catch (error) {
-		primaryError = { value: error };
-		throw error;
-	} finally {
-		await closeProviders(instances.values(), primaryError);
 	}
 }
-async function closeProviders(
-	providers: Iterable<Provider>,
-	primaryError?: { value: unknown },
-) {
-	const results = await Promise.allSettled(
-		[...new Set(providers)].map(async (provider) => provider.close?.()),
-	);
-	const failures = results.filter((result) => result.status === "rejected");
-	if (failures.length && primaryError)
-		throw new AggregateError(
-			[primaryError.value, ...failures.map((failure) => failure.reason)],
-			`${String(primaryError.value)}; Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
-		);
 
-	if (failures.length)
-		throw new AggregateError(
-			failures.map((failure) => failure.reason),
-			`Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
-		);
-}
-
-export async function render(
-	s: Store,
-	j: Job,
-	providers: Registry = registry(),
-) {
+export async function render(s: Store, j: Job, providers: Registry) {
+	requireRegistry(providers);
 	const a: Record<string, Buffer> = {};
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
@@ -154,9 +109,9 @@ export async function render(
 		if (path.isAbsolute(asset)) {
 			const def = providers[entry.provider ?? "wayu"];
 			if (
+				!def ||
 				path.basename(asset) !==
-					path.basename(s.cachePath(entry, def?.cacheIdentity)) &&
-				path.basename(asset) !== path.basename(s.cachePath(entry))
+					path.basename(s.cachePath(entry, def.cacheIdentity))
 			)
 				throw new Error(`Asset for ${entry.id} does not match the snapshot`);
 
@@ -247,7 +202,8 @@ function filesEqual(first: string, second: string): boolean {
 		return false;
 	}
 }
-export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
+export async function runJob(s: Store, j: Job, providers: Registry) {
+	requireRegistry(providers);
 	if (
 		j.status === "running" &&
 		j.stage === "publish" &&
@@ -268,7 +224,6 @@ export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 	delete j.error;
 	s.update(j);
 	try {
-		const providers = resolveProviders(j, p);
 		await generate(s, j, providers);
 		if (j.status !== "cancelled") {
 			if (j.stage === "generated" && (j as any).generateOnly) {
@@ -282,7 +237,7 @@ export async function runJob(s: Store, j: Job, p?: Provider | Registry) {
 		s.update(j);
 	}
 }
-export function readiness() {
+export function readiness(providers: Registry) {
 	const pythonCommand =
 		process.env.WAYU_PYTHON || path.resolve(__dirname, "../.venv/bin/python");
 	const python = spawnSync(
@@ -302,18 +257,19 @@ export function readiness() {
 					{ encoding: "utf8" },
 				).status === 0
 			: null;
+	const providerState = providers.wayu.readiness();
 	return {
 		node: process.versions.node,
-		python: python.status === 0,
+		python: providerState.ready,
 		pythonCommand,
-		pythonError:
-			python.status === 0
-				? undefined
-				: python.stderr ||
-					python.error?.message ||
-					"Python dependencies unavailable",
+		pythonError: providerState.ready
+			? undefined
+			: providerState.message ||
+				python.stderr ||
+				python.error?.message ||
+				"Python dependencies unavailable",
 		ffmpeg: ffmpeg.status === 0,
-		voices: VOICES,
+		voices: providers.wayu.voices().map((voice) => voice.id),
 		modelCached: cached,
 		modelAction:
 			cached === false

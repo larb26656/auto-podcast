@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { Store } from "../core";
+import type { Registry } from "../registry";
 
 export type CliOptions = {
 	json?: boolean;
@@ -14,14 +15,16 @@ export type CliOptions = {
 export type Context = {
 	options: CliOptions;
 	store: Store;
+	registry: Registry;
 	out: (value: unknown) => void;
 };
 
-export function context(command: Command): Context {
+export function context(command: Command, registry: Registry): Context {
 	const options: CliOptions = { ...command.parent?.opts(), ...command.opts() };
 	return {
 		options,
 		store: new Store(),
+		registry,
 		out: (value) =>
 			console.log(
 				options.json ? JSON.stringify(value) : JSON.stringify(value, null, 2),
@@ -31,30 +34,8 @@ export function context(command: Command): Context {
 
 export async function execute(
 	command: Command,
+	registry: Registry,
 	action: (ctx: Context) => unknown,
 ) {
-	try {
-		await action(context(command));
-	} catch (error: unknown) {
-		const e = error as {
-			diagnostics?: unknown;
-			code?: string;
-			message?: string;
-		};
-		const options: CliOptions = {
-			...command.parent?.opts(),
-			...command.opts(),
-		};
-		const response = {
-			diagnostics: e.diagnostics || [
-				{ code: e.code || "ERROR", message: e.message },
-			],
-		};
-		console.log(
-			options.json
-				? JSON.stringify(response)
-				: JSON.stringify(response, null, 2),
-		);
-		process.exitCode = 2;
-	}
+	await action(context(command, registry));
 }

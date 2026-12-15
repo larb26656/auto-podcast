@@ -1,10 +1,11 @@
+import type { Registry } from "../registry";
 import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { execute } from "./context";
 
-export function cache(_options: unknown, command: Command) {
-	return execute(command, ({ store, out }) => {
+export function cache(_options: unknown, command: Command, registry: Registry) {
+	return execute(command, registry, ({ store, out }) => {
 		const dir = path.join(store.dir, "cache");
 		const files = fs.readdirSync(dir);
 		return out({
@@ -13,8 +14,8 @@ export function cache(_options: unknown, command: Command) {
 		});
 	});
 }
-export function clean(_options: unknown, command: Command) {
-	return execute(command, ({ store, options, out }) => {
+export function clean(_options: unknown, command: Command, registry: Registry) {
+	return execute(command, registry, ({ store, options, out }) => {
 		const fd = store.claim();
 		if (fd === undefined)
 			throw new Error("Cannot clean while a worker is active");

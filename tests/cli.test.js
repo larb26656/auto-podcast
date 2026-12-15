@@ -151,8 +151,8 @@ test("unavailable voice catalogues return clear JSON diagnostics", () => {
 			preload,
 			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
 const original = registry.registry;
-registry.registry = (...args) => {
-  const providers = original(...args);
+registry.registry = async (...args) => {
+  const providers = await original(...args);
   providers.wayu.voices = () => { throw new Error("catalogue offline"); };
   return providers;
 };`,
@@ -167,6 +167,52 @@ registry.registry = (...args) => {
 			JSON.parse(result.stdout).diagnostics[0].message,
 			/voice catalogue.*wayu.*catalogue offline/i,
 		);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("readiness reflects explicitly configured deterministic provider", () => {
+	const result = spawnSync(process.execPath, [cli, "readiness", "--json"], {
+		env: {
+			...process.env,
+			WAYU_TEST_PROVIDER: "1",
+			WAYU_PYTHON: "/missing/python",
+		},
+		encoding: "utf8",
+	});
+	assert.equal(JSON.parse(result.stdout).python, true);
+});
+
+test("CLI reports both command and provider cleanup failures", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-cleanup-"));
+	try {
+		const preload = path.join(dir, "preload.js");
+		fs.writeFileSync(
+			preload,
+			`const registry = require(${JSON.stringify(path.resolve(__dirname, "../dist/registry.js"))});
+const original = registry.registry;
+registry.registry = async (...args) => {
+ const providers = await original(...args);
+ providers.wayu.instance = { synthesize() {}, close() { throw new Error("cleanup broke"); } };
+ return providers;
+};`,
+		);
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--require",
+				preload,
+				cli,
+				"compile",
+				path.join(dir, "missing.yml"),
+				"--json",
+			],
+			{ encoding: "utf8" },
+		);
+		assert.equal(result.status, 2);
+		assert.match(result.stdout, /ENOENT/);
+		assert.match(result.stdout, /cleanup broke/);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
