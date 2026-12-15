@@ -20,7 +20,7 @@ npm link
 auto-podcast readiness --json
 ```
 
-The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks provider dependencies and FFmpeg; it does not perform synthesis. Run `npm test` for the ordinary test suite; set `WAYU_SMOKE=1` to include real model synthesis and the pinned voice catalogue check.
+The Python command defaults to `.venv/bin/python` under the repository. Set `WAYU_PYTHON` to another Python 3.12 interpreter with the locked dependencies if needed. Readiness checks provider dependencies and FFmpeg; it does not perform synthesis.
 
 ### Linked CLI and agent skill
 
@@ -28,9 +28,46 @@ The `npm link` step makes `auto-podcast` available on your PATH; ensure the acti
 
 The reusable skill is distributed at `skills/generate-podcast/SKILL.md`; linking the CLI does not install it. On the agent host, make the directory discoverable using that host's skill installation mechanism. For Codex, for example, copy or symlink `skills/generate-podcast` into `${CODEX_HOME:-$HOME/.codex}/skills/generate-podcast`, then start a new session so the skill catalogue can load it. Install and configure the CLI and dependencies on the host that will actually execute it; the skill itself does not provide a runtime or transfer files between hosts.
 
-## Development CLI
+## Development
 
-From the repository root, use `npm run cli -- <command> [options]` to build the TypeScript and run the CLI, passing arguments after `--`. For example, `npm run cli -- readiness --json` builds before checking readiness. Paths passed to the CLI resolve from the current working directory, so use absolute paths for files outside the repository when running this script. Alternatively, run `npm run build` and then `node dist/cli.js <command> [options]` from the repository root. Rebuild after source changes before using the linked command.
+From the repository root, install the locked Node dependencies with `npm ci`. For provider integration and synthesis, also set up Python and FFmpeg as described in [Prerequisites and installation](#prerequisites-and-installation).
+
+```sh
+npm run build         # compile TypeScript to dist
+npm test              # build and run the test suite
+npm run typecheck     # check TypeScript without emitting files
+npm run lint          # run Biome and ESLint
+npm run format        # format maintained JavaScript, TypeScript, and JSON
+npm run format:check  # check formatting without changing files
+```
+
+Set `WAYU_SMOKE=1` when running `npm test` to include real model synthesis and the pinned voice catalogue check.
+
+Use `npm run cli -- <command> [options]` to build and run the CLI, passing arguments after `--`; for example, `npm run cli -- readiness --json`. Paths passed to the CLI resolve from the current working directory, so use absolute paths for files outside the repository when running this script. Alternatively, run `npm run build` and then `node dist/cli.js <command> [options]`. Rebuild after source changes before using the linked command.
+
+### Formatting, linting, and Git hooks
+
+Run `npm run hooks:install` to install Lefthook's Git hooks. Lefthook refuses to overwrite an existing
+`core.hooksPath` by default. If your repository uses a custom hooks directory,
+review and integrate its existing hooks first; `npx lefthook install --force`
+installs into that directory, while `npx lefthook install --reset-hooks-path`
+removes the Git setting and uses the default hooks directory. Do not reset it
+without understanding why it was configured.
+
+Generated files, lockfiles, `dist`, and dependencies are excluded from formatting and linting. The pre-commit hook checks
+the staged contents of relevant files for formatting and lint errors. It does
+not rewrite or stage files; fix problems in your working tree and stage your
+changes yourself. Unstaged edits do not affect what the hook checks.
+
+ESLint checks for a blank line after type aliases and interfaces, including
+exported declarations, and after an `if`/`else` before the next statement.
+The `else` remains attached to its `if`. `npm run lint:padding` checks these
+rules and `npm run lint:padding:fix` applies their whitespace fixes. The
+Stylistic rule classifies `export type` and `export interface` as exports, so a
+small companion rule covers those declarations without requiring padding after
+all exports. It requires padding before an immediately following comment too;
+no padding is required at the end of a file. TypeScript 6 is used because the
+ESLint TypeScript parser's supported peer range does not yet include 7.
 
 ## Write a dialogue
 
@@ -121,34 +158,6 @@ Cleaning is refused while a worker is active. The provisional `generate dialogue
 ## Licensing
 
 The Wayu model weights are [CC BY-NC 4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge), requiring attribution and prohibiting commercial use. The Wayu inference code is Apache-2.0. The package declares the ISC license in `package.json`; check the applicable licenses before use or distribution.
-
-### Formatting, linting, and Git hooks
-
-Run `npm install` to install the development tools, then run `npm run hooks:install`
-to install Lefthook's Git hooks. Lefthook refuses to overwrite an existing
-`core.hooksPath` by default. If your repository uses a custom hooks directory,
-review and integrate its existing hooks first; `npx lefthook install --force`
-installs into that directory, while `npx lefthook install --reset-hooks-path`
-removes the Git setting and uses the default hooks directory. Do not reset it
-without understanding why it was configured.
-
-Use `npm run format` to format maintained JavaScript, TypeScript, and JSON;
-`npm run format:check` checks formatting without changes, `npm run lint` runs
-Biome and ESLint, and `npm run typecheck` checks TypeScript. Generated files,
-lockfiles, `dist`, and dependencies are excluded. The pre-commit hook checks
-the staged contents of relevant files for formatting and lint errors. It does
-not rewrite or stage files; fix problems in your working tree and stage your
-changes yourself. Unstaged edits do not affect what the hook checks.
-
-ESLint checks for a blank line after type aliases and interfaces, including
-exported declarations, and after an `if`/`else` before the next statement.
-The `else` remains attached to its `if`. `npm run lint:padding` checks these
-rules and `npm run lint:padding:fix` applies their whitespace fixes. The
-Stylistic rule classifies `export type` and `export interface` as exports, so a
-small companion rule covers those declarations without requiring padding after
-all exports. It requires padding before an immediately following comment too;
-no padding is required at the end of a file. TypeScript 6 is used because the
-ESLint TypeScript parser's supported peer range does not yet include 7.
 
 The application composes a registry of provider instances once per CLI invocation. Each instance supplies its voices, readiness, cache identity, synthesis, and cleanup; callers can inject their own registry. A worker reuses them across jobs and, on shutdown, finishes its active job, closes every provider, then releases its worker lock. Compilation can also accept preloaded catalogue data; the CLI collects catalogues only for providers referenced by speakers and reports catalogue failures with source locations.
 
