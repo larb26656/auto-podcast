@@ -6,6 +6,10 @@
 
 **Status:** resolved
 
+## Answer
+
+Cache keys include synthesis inputs, revisions, and per-clip seeds, so stable IDs preserve reuse while text, settings, or seeds target regeneration; assets are published atomically after synthesis.
+
 - [ ] Cached clips are keyed by all synthesis-affecting inputs, including provider/model revision and derived or explicit clip seed.
 - [ ] Reordering unchanged clips preserves reuse; changing text, voice, speed or seed invalidates the affected clips.
 - [ ] A fixed default seed and stable clip IDs give stable per-clip seeds; an explicit per-clip seed allows targeted regeneration and is recorded in the snapshot.
