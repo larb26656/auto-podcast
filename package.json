@@ -38,5 +38,8 @@
 	},
 	"engines": {
 		"node": ">=24"
+	},
+	"bin": {
+		"auto-podcast": "dist/cli.js"
 	}
 }
