@@ -33,9 +33,9 @@ The reusable skill is distributed at `skills/generate-podcast/SKILL.md`; linking
 From the repository root, install the locked Node dependencies with `npm ci`. For provider integration and synthesis, also set up Python and FFmpeg as described in [Prerequisites and installation](#prerequisites-and-installation).
 
 ```sh
-npm run build         # compile TypeScript to dist
-npm test              # build and run the test suite
-npm run typecheck     # check TypeScript without emitting files
+npm run build         # build the CLI to dist with tsdown
+npm test              # build and run the Vitest suite
+npm run typecheck     # check source and test TypeScript without emitting files
 npm run lint          # run Biome and ESLint
 npm run format        # format maintained JavaScript, TypeScript, and JSON
 npm run format:check  # check formatting without changing files
