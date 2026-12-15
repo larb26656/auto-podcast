@@ -88,10 +88,21 @@ export async function generate(s: Store, j: Job, p?: Provider | Registry) {
 		s.update(j);
 		return j;
 	} finally {
-		for (const provider of new Set(instances.values()))
-			await provider.close?.();
+		await closeProviders(instances.values());
 	}
 }
+async function closeProviders(providers: Iterable<Provider>) {
+	const results = await Promise.allSettled(
+		[...new Set(providers)].map(async (provider) => provider.close?.()),
+	);
+	const failures = results.filter((result) => result.status === "rejected");
+	if (failures.length)
+		throw new AggregateError(
+			failures.map((failure) => failure.reason),
+			`Provider cleanup failed: ${failures.map((failure) => String(failure.reason)).join("; ")}`,
+		);
+}
+
 export async function render(
 	s: Store,
 	j: Job,

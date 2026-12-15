@@ -742,3 +742,104 @@ test("job checks every used provider before cached or new stems", async () => {
 	assert.equal(retry.status, "completed", retry.error?.message);
 	assert.deepEqual(synthesized, ["w"]);
 });
+
+test("all instantiated providers close when one close fails", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "close-all-")),
+	);
+	const closed = [];
+	const providers = Object.fromEntries(
+		["first", "second"].map((name) => [
+			name,
+			{
+				cacheIdentity: name,
+				voices: () => [{ id: "voice", name: "Voice" }],
+				readiness: () => ({ ready: true }),
+				create: () => ({
+					async synthesize(entry) {
+						return new c.DeterministicProvider().synthesize(entry);
+					},
+					close() {
+						closed.push(name);
+						if (name === "first") throw Error("close failed");
+					},
+				}),
+			},
+		]),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]",
+		{ registry: providers },
+	);
+	const job = {
+		id: "close",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 2 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, providers);
+	assert.deepEqual(closed, ["first", "second"]);
+	assert.equal(job.status, "failed");
+	assert.match(job.error.message, /close failed/);
+});
+
+test("mixed providers route distinct audio and close on cancellation", async () => {
+	const store = new c.Store(
+		fs.mkdtempSync(path.join(os.tmpdir(), "mixed-cancel-")),
+	);
+	const closed = [],
+		calls = [];
+	const providers = Object.fromEntries(
+		["first", "second"].map((name, i) => [
+			name,
+			{
+				cacheIdentity: name,
+				voices: () => [{ id: "voice", name: "Voice" }],
+				readiness: () => ({ ready: true }),
+				create: () => ({
+					async synthesize(entry) {
+						calls.push([name, entry.id]);
+						if (entry.id === "y") store.cancel("mixed");
+
+						return c.wav(Buffer.from([i + 1, 0]));
+					},
+					close() {
+						closed.push(name);
+					},
+				}),
+			},
+		]),
+	);
+	const snapshot = c.compile(
+		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: same}, {type: speech, id: y, speaker: b, text: same}, {type: speech, id: z, speaker: a, text: skipped}]",
+		{ registry: providers },
+	);
+	const job = {
+		id: "mixed",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 3 },
+		snapshot,
+		created: Date.now(),
+	};
+	store.add(job);
+	await c.runJob(store, job, providers);
+	assert.equal(job.status, "cancelled");
+	assert.deepEqual(calls, [
+		["first", "x"],
+		["second", "y"],
+	]);
+	assert.deepEqual(closed, ["first", "second"]);
+	assert.deepEqual(
+		c.pcmData(fs.readFileSync(job.assets.x)),
+		Buffer.from([1, 0]),
+	);
+	assert.deepEqual(
+		c.pcmData(fs.readFileSync(job.assets.y)),
+		Buffer.from([2, 0]),
+	);
+	assert.equal(job.assets.z, undefined);
+});
