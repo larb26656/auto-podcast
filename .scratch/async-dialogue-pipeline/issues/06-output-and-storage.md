@@ -8,9 +8,9 @@
 
 ## Answer
 
-Jobs retain snapshots, assets, plans, and output under the shared data directory with atomic JSON persistence; CLI status/list and explicit cache/job cleanup support the retained-storage workflow, while destination publication settings are captured in snapshots.
+Destination publication protects existing files, and explicit cache/job cleanup is tested.
 
-- [ ] A job retains its own output and optionally publishes it to a requested path; existing destination files are protected unless overwrite is explicitly requested.
-- [ ] A job reports completion only after the requested destination is successfully written; publication errors are visible.
-- [ ] Users can inspect cache size and explicitly clean retained job data and cache; data is not silently removed.
-- [ ] Tests cover output collisions, forced overwrite, publication failures and explicit cleanup.
+- [x] A job retains its own output and optionally publishes it to a requested path; existing destination files are protected unless overwrite is explicitly requested.
+- [x] A job reports completion only after the requested destination is successfully written; publication errors are visible.
+- [x] Users can inspect cache size and explicitly clean retained job data and cache; data is not silently removed.
+- [x] Tests cover output collisions, forced overwrite, publication failures and explicit cleanup.

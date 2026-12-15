@@ -1,7 +1,499 @@
-const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), os=require('node:os'), path=require('node:path');
-const c=require('../dist/core');
-test('compiles stable speech and silence entries',()=>{const t=c.compile('version: 1\nseed: 7\nspeakers:\n  a: {provider: wayu, voice: female_1, speed: 1}\nscript:\n  - {type: speech, id: hello, speaker: a, text: สวัสดี}\n  - {type: silence, id: pause, durationMs: 250}');assert.equal(t.entries[0].seed,c.compile('version: 1\nseed: 7\nspeakers:\n  a: {provider: wayu, voice: female_1, speed: 1}\nscript:\n  - {type: speech, id: hello, speaker: a, text: สวัสดี}').entries[0].seed);assert.equal(t.entries[1].durationMs,250)});
-test('rejects invalid voice and duplicate id',()=>{assert.throws(()=>c.compile('version: 1\nseed: 1\nspeakers:\n a: {provider: wayu, voice: nope, speed: 1}\nscript: [{type: silence, id: x, durationMs: 1}]'),/unknown voice/);assert.throws(()=>c.compile('version: 1\nseed: 1\nspeakers:\n a: {provider: wayu, voice: female_1, speed: 1}\nscript: [{type: silence, id: x, durationMs: 1}, {type: silence, id: x, durationMs: 1}]'),/unique/)});
-test('cache reuse, plan and deterministic output',async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wayu-'));const s=new c.Store(dir),t=c.compile('version: 1\nseed: 1\nspeakers:\n a: {provider: wayu, voice: female_1, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]');const j={id:'j',status:'queued',stage:'queued',progress:{completed:0,total:1},snapshot:t,created:Date.now()};s.add(j);await c.runJob(s,j);assert.equal(j.status,'completed');const b=s.cache(t.entries[0]);assert.ok(b);const old=fs.statSync(path.join(dir,'cache',c.key(t.entries[0])+'.wav')).mtimeMs;await c.runJob(s,{...j,id:'j2',status:'queued',progress:{completed:0,total:1}});assert.equal(fs.statSync(path.join(dir,'cache',c.key(t.entries[0])+'.wav')).mtimeMs,old);});
-test('diagnostics include source locations and render refuses missing assets',()=>{assert.throws(()=>c.compile('version: 1\nspeakers: [',{file:'dialogue.yml'}),e=>e.diagnostics.some(d=>d.code==='YAML_SYNTAX'&&d.file==='dialogue.yml'&&/line 2, column 12/.test(d.message)));const t=c.compile('version: 1\nspeakers:\n a: {provider: wayu, voice: female_1, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hi}]');assert.throws(()=>c.plan(t,{}),/missing asset x/)});
-test('worker ownership is atomic',()=>{const s=new c.Store(fs.mkdtempSync(path.join(os.tmpdir(),'wayu-'))),fd=s.claim();assert.ok(fd);assert.equal(s.claim(),undefined);s.release(fd);const fd2=s.claim();assert.ok(fd2);s.release(fd2)});
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path");
+const c = require("../dist/core");
+test("compiles stable speech and silence entries", () => {
+  const t = c.compile(
+    "version: 1\nseed: 7\nspeakers:\n  a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript:\n  - {type: speech, id: hello, speaker: a, text: สวัสดี}\n  - {type: silence, id: pause, durationMs: 250}",
+  );
+  assert.equal(
+    t.entries[0].seed,
+    c.compile(
+      "version: 1\nseed: 7\nspeakers:\n  a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript:\n  - {type: speech, id: hello, speaker: a, text: สวัสดี}",
+    ).entries[0].seed,
+  );
+  assert.equal(t.entries[1].durationMs, 250);
+});
+test("rejects invalid voice and duplicate id", () => {
+  assert.throws(
+    () =>
+      c.compile(
+        "version: 1\nseed: 1\nspeakers:\n a: {provider: wayu, voice: nope, speed: 1}\nscript: [{type: silence, id: x, durationMs: 1}]",
+      ),
+    /unknown voice/,
+  );
+  assert.throws(
+    () =>
+      c.compile(
+        "version: 1\nseed: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: silence, id: x, durationMs: 1}, {type: silence, id: x, durationMs: 1}]",
+      ),
+    /unique/,
+  );
+});
+test("cache reuse, plan and deterministic output", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-"));
+  const s = new c.Store(dir),
+    t = c.compile(
+      "version: 1\nseed: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+    );
+  const j = {
+    id: "j",
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 1 },
+    snapshot: t,
+    created: Date.now(),
+  };
+  s.add(j);
+  await c.runJob(s, j, new c.DeterministicProvider());
+  assert.equal(j.status, "completed");
+  const b = s.cache(t.entries[0]);
+  assert.ok(b);
+  const old = fs.statSync(
+    path.join(dir, "cache", c.key(t.entries[0]) + ".wav"),
+  ).mtimeMs;
+  await c.runJob(
+    s,
+    {
+      ...j,
+      id: "j2",
+      status: "queued",
+      progress: { completed: 0, total: 1 },
+    },
+    new c.DeterministicProvider(),
+  );
+  assert.equal(
+    fs.statSync(path.join(dir, "cache", c.key(t.entries[0]) + ".wav")).mtimeMs,
+    old,
+  );
+});
+test("diagnostics include source locations and render refuses missing assets", () => {
+  assert.throws(
+    () => c.compile("version: 1\nspeakers: [", { file: "dialogue.yml" }),
+    (e) =>
+      e.diagnostics.some(
+        (d) =>
+          d.code === "YAML_SYNTAX" &&
+          d.file === "dialogue.yml" &&
+          /line 2, column 12/.test(d.message),
+      ),
+  );
+  const t = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hi}]",
+  );
+  assert.throws(() => c.plan(t, {}), /missing asset x/);
+});
+test("worker ownership is atomic", () => {
+  const s = new c.Store(fs.mkdtempSync(path.join(os.tmpdir(), "wayu-"))),
+    fd = s.claim();
+  assert.ok(fd);
+  assert.equal(s.claim(), undefined);
+  s.release(fd);
+  const fd2 = s.claim();
+  assert.ok(fd2);
+  s.release(fd2);
+});
+
+test("exports genuine MP3 and protects destination", async () => {
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-export-"));
+  const store = new c.Store(dir);
+  const destination = path.join(dir, "result.mp3");
+  fs.writeFileSync(destination, "protected");
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+    { format: "mp3", destination },
+  );
+  const makeJob = (id) => ({
+    id,
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 1 },
+    snapshot,
+    created: Date.now(),
+  });
+  const blocked = makeJob("blocked");
+  store.add(blocked);
+  await c.runJob(store, blocked, new c.DeterministicProvider());
+  assert.equal(blocked.status, "failed");
+  assert.equal(fs.readFileSync(destination, "utf8"), "protected");
+  const success = makeJob("success");
+  success.snapshot = {
+    ...snapshot,
+    export: { ...snapshot.export, overwrite: true },
+  };
+  store.add(success);
+  await c.runJob(store, success, new c.DeterministicProvider());
+  assert.equal(success.status, "completed");
+  const probe = spawnSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,channels",
+      "-of",
+      "json",
+      destination,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(probe.status, 0);
+  assert.equal(JSON.parse(probe.stdout).streams[0].codec_name, "mp3");
+  assert.equal(JSON.parse(probe.stdout).streams[0].channels, 1);
+});
+
+test("cancellation during synthesis retains the completed clip and skips the next", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-cancel-"));
+  const store = new c.Store(dir);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: one}, {type: speech, id: y, speaker: a, text: two}]",
+  );
+  const job = {
+    id: "cancel",
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 2 },
+    snapshot,
+    created: Date.now(),
+  };
+  store.add(job);
+  let calls = 0;
+  const fake = new c.DeterministicProvider();
+  await c.runJob(store, job, {
+    async synthesize(clip) {
+      calls++;
+      store.cancel(job.id);
+      return fake.synthesize(clip);
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(store.get(job.id).status, "cancelled");
+  assert.ok(store.cache(snapshot.entries[0]));
+  assert.equal(store.cache(snapshot.entries[1]), undefined);
+});
+
+test(
+  "real Wayu provider and pinned catalogue",
+  { skip: process.env.WAYU_SMOKE !== "1", timeout: 300000 },
+  async () => {
+    const response = await fetch(
+      `https://huggingface.co/api/models/wayu-ai/wayu-paxa-tts-edge/revision/${c.MODEL_REVISION}`,
+    );
+    assert.equal(response.ok, true);
+    const metadata = await response.json();
+    const voices = metadata.siblings
+      .map((x) => /^voices\/(.+)\.pt$/.exec(x.rfilename)?.[1])
+      .filter(Boolean)
+      .sort();
+    assert.deepEqual(voices, [...c.VOICES].sort());
+    const provider = new c.WayuProvider();
+    try {
+      const audio = await provider.synthesize({
+        type: "speech",
+        id: "smoke",
+        speaker: "host",
+        text: "สวัสดีครับ",
+        voice: "m_young_clear",
+        speed: 1,
+        seed: 42,
+        provider: "wayu",
+      });
+      assert.equal(audio.toString("ascii", 0, 4), "RIFF");
+      assert.ok(audio.length > 44);
+    } finally {
+      provider.close();
+    }
+  },
+);
+
+test(
+  "CLI submits a snapshot and completes asynchronously across processes",
+  { timeout: 15000 },
+  async () => {
+    const { spawnSync } = require("node:child_process");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-cli-"));
+    const file = path.join(dir, "script.yml");
+    fs.writeFileSync(
+      file,
+      "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: original}]",
+    );
+    const env = {
+      ...process.env,
+      WAYU_DATA_DIR: path.join(dir, "data"),
+      WAYU_TEST_PROVIDER: "1",
+    };
+    const cli = path.resolve(__dirname, "../dist/cli.js");
+    const start = Date.now();
+    const submitted = spawnSync(
+      process.execPath,
+      [cli, "submit", file, "--json"],
+      { env, encoding: "utf8", timeout: 3000 },
+    );
+    assert.equal(submitted.status, 0, submitted.stderr);
+    assert.ok(Date.now() - start < 3000);
+    const id = JSON.parse(submitted.stdout).jobId;
+    fs.writeFileSync(file, "changed");
+    let job;
+    for (let i = 0; i < 100; i++) {
+      const status = spawnSync(
+        process.execPath,
+        [cli, "status", id, "--json"],
+        { env, encoding: "utf8" },
+      );
+      job = JSON.parse(status.stdout);
+      if (["completed", "failed", "cancelled"].includes(job.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(job.status, "completed");
+    assert.equal(job.snapshot.entries[0].text, "original");
+    assert.equal(fs.readFileSync(job.output).toString("ascii", 0, 4), "RIFF");
+  },
+);
+
+test("cache keys preserve reorder and isolate changed text or seed", () => {
+  const src = (text) =>
+    c.compile(
+      `version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: ${text}`,
+    );
+  const a = src(
+    "[{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: a, text: world}]",
+  );
+  const b = src(
+    "[{type: speech, id: y, speaker: a, text: world}, {type: speech, id: x, speaker: a, text: hello}]",
+  );
+  const changed = src(
+    "[{type: speech, id: x, speaker: a, text: changed}, {type: speech, id: y, speaker: a, text: world, seed: 99}]",
+  );
+  assert.equal(c.key(a.entries[0]), c.key(b.entries[1]));
+  assert.equal(c.key(a.entries[1]), c.key(b.entries[0]));
+  assert.notEqual(c.key(a.entries[0]), c.key(changed.entries[0]));
+  assert.notEqual(c.key(a.entries[1]), c.key(changed.entries[1]));
+});
+
+test("worker restart recovers a running job and reuses completed cache", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-recovery-"));
+  const store = new c.Store(dir);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: one}, {type: speech, id: y, speaker: a, text: two}]",
+  );
+  const provider = new c.DeterministicProvider();
+  store.put(
+    snapshot.entries[0],
+    await provider.synthesize(snapshot.entries[0]),
+  );
+  const job = {
+    id: "recovery",
+    status: "running",
+    stage: "generate",
+    progress: { completed: 1, total: 2 },
+    snapshot,
+    created: Date.now(),
+  };
+  store.add(job);
+  let calls = 0;
+  await c.runJob(store, store.get(job.id), {
+    async synthesize(clip) {
+      calls++;
+      return provider.synthesize(clip);
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(store.get(job.id).status, "completed");
+  assert.equal(store.get(job.id).progress.completed, 2);
+});
+
+test(
+  "generation assets can be rendered separately and cleaned explicitly",
+  { timeout: 15000 },
+  async () => {
+    const { spawnSync } = require("node:child_process");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-stages-"));
+    const env = {
+      ...process.env,
+      WAYU_DATA_DIR: path.join(dir, "data"),
+      WAYU_TEST_PROVIDER: "1",
+    };
+    const cli = path.resolve(__dirname, "../dist/cli.js");
+    const run = (...args) =>
+      spawnSync(process.execPath, [cli, ...args, "--json"], {
+        env,
+        encoding: "utf8",
+      });
+    const source = path.join(dir, "script.yml");
+    fs.writeFileSync(
+      source,
+      "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
+    );
+    const id = JSON.parse(run("generate", source).stdout).jobId;
+    let job;
+    for (let i = 0; i < 100; i++) {
+      job = JSON.parse(run("status", id).stdout);
+      if (["completed", "failed"].includes(job.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(job.status, "completed");
+    assert.equal(job.stage, "generated");
+    assert.equal(job.output, undefined);
+    assert.ok(fs.existsSync(job.assets.x));
+    const snapshotFile = path.join(dir, "snapshot.json");
+    const assetsFile = path.join(dir, "assets.json");
+    fs.writeFileSync(snapshotFile, JSON.stringify(job.snapshot));
+    fs.writeFileSync(assetsFile, JSON.stringify(job.assets));
+    const result = run(
+      "render",
+      snapshotFile,
+      "--assets",
+      assetsFile,
+      "--format",
+      "mp3",
+    );
+    assert.equal(result.status, 0, result.stdout);
+    const rendered = JSON.parse(result.stdout);
+    assert.equal(rendered.status, "completed");
+    assert.ok(fs.statSync(rendered.output).size > 0);
+    // Allow the detached worker to finish its idle period before cleanup.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const cleaned = run("clean", "--cache", "--jobs");
+    assert.equal(cleaned.status, 0, cleaned.stdout);
+    assert.equal(JSON.parse(run("list").stdout).length, 0);
+    assert.equal(JSON.parse(run("cache").stdout).files, 0);
+  },
+);
+
+test("rejects ambiguous destination settings and locates entry errors", () => {
+  const script =
+    'version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nexport: {destination: out.wav, overwrite: "false"}\nscript:\n - {type: speech, id: x, speaker: missing, text: hi}';
+  assert.throws(
+    () => c.compile(script, { file: "script.yml" }),
+    (error) => {
+      assert.ok(error.diagnostics.some((d) => d.code === "OVERWRITE"));
+      const speaker = error.diagnostics.find((d) => d.code === "SPEAKER");
+      assert.equal(speaker.line, 6);
+      assert.equal(speaker.file, "script.yml");
+      return true;
+    },
+  );
+});
+
+test("timeline and WAV output preserve speech and silence durations", async () => {
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-timeline-"));
+  const store = new c.Store(dir);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: silence, id: gap, durationMs: 250}, {type: speech, id: y, speaker: a, text: world}]",
+  );
+  const job = {
+    id: "timeline",
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 2 },
+    snapshot,
+    created: Date.now(),
+  };
+  store.add(job);
+  await c.runJob(store, job, new c.DeterministicProvider());
+  assert.equal(job.status, "completed");
+  assert.deepEqual(
+    job.plan.entries.map((e) => e.type),
+    ["speech", "silence", "speech"],
+  );
+  assert.equal(job.plan.entries[1].durationMs, 250);
+  assert.equal(
+    job.plan.entries[2].startMs,
+    job.plan.entries[0].durationMs + 250,
+  );
+  const probe = spawnSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,duration",
+      "-of",
+      "json",
+      job.output,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(probe.status, 0);
+  const stream = JSON.parse(probe.stdout).streams[0];
+  assert.equal(stream.codec_name, "pcm_s16le");
+  assert.ok(Math.abs(Number(stream.duration) * 1000 - job.plan.durationMs) < 2);
+});
+
+test("failed synthesis preserves prior clips for a targeted retry", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-retry-"));
+  const store = new c.Store(dir);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: one}, {type: speech, id: y, speaker: a, text: two}]",
+  );
+  const fake = new c.DeterministicProvider();
+  const make = (id) => ({
+    id,
+    status: "queued",
+    stage: "queued",
+    progress: { completed: 0, total: 2 },
+    snapshot,
+    created: Date.now(),
+  });
+  const first = make("failed");
+  store.add(first);
+  await c.runJob(store, first, {
+    async synthesize(clip) {
+      if (clip.id === "y") throw Error("failed clip");
+      return fake.synthesize(clip);
+    },
+  });
+  assert.equal(first.status, "failed");
+  assert.equal(first.error.clip, "y");
+  assert.ok(store.cache(snapshot.entries[0]));
+  assert.equal(store.cache(snapshot.entries[1]), undefined);
+  const retry = make("retry");
+  store.add(retry);
+  let calls = [];
+  await c.runJob(store, retry, {
+    async synthesize(clip) {
+      calls.push(clip.id);
+      return fake.synthesize(clip);
+    },
+  });
+  assert.equal(retry.status, "completed");
+  assert.deepEqual(calls, ["y"]);
+  assert.notEqual(
+    c.key(snapshot.entries[0]),
+    c.key({ ...snapshot.entries[0], voice: "f_mid_warm" }),
+  );
+  assert.notEqual(
+    c.key(snapshot.entries[0]),
+    c.key({ ...snapshot.entries[0], speed: 1.2 }),
+  );
+});
+
+test("recovery recognizes an output published before the worker stopped", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-publish-recovery-"));
+  const store = new c.Store(dir);
+  const output = path.join(dir, "retained.wav");
+  const destination = path.join(dir, "destination.wav");
+  fs.writeFileSync(output, "already published");
+  fs.copyFileSync(output, destination);
+  const snapshot = c.compile(
+    "version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: silence, id: gap, durationMs: 10}]",
+    { destination },
+  );
+  const job = {
+    id: "publish",
+    status: "running",
+    stage: "publish",
+    progress: { completed: 0, total: 0 },
+    snapshot,
+    output,
+    created: Date.now(),
+  };
+  store.add(job);
+  await c.runJob(store, job, new c.DeterministicProvider());
+  assert.equal(store.get(job.id).status, "completed");
+  assert.equal(fs.readFileSync(destination, "utf8"), "already published");
+});

@@ -1,4 +1,50 @@
 #!/usr/bin/env node
-import fs from 'node:fs';import {fork} from 'node:child_process';import {compile,Store,runJob,render,readiness,DeterministicProvider,VOICES} from './core';
-const a=process.argv.slice(2),cmd=a[0],json=a.includes('--json'),out=(x:any)=>console.log(json?JSON.stringify(x):JSON.stringify(x,null,2)),val=(x:string)=>{const i=a.indexOf(x);return i<0?undefined:a[i+1]};const store=new Store();
-async function main(){if(cmd==='worker'){const fd=store.claim();if(fd===undefined){out({error:'worker already active',code:'WORKER_LOCKED'});process.exitCode=1;return}try{for(;;){const j:any=store.jobs.find(x=>x.status==='queued'||x.status==='running');if(!j)break;await runJob(store,j,new DeterministicProvider())}}finally{store.release(fd)}return}try{if(cmd==='voices')return out({voices:VOICES});if(cmd==='readiness')return out(readiness());if(cmd==='compile'){const file=a[1];return out(compile(fs.readFileSync(file,'utf8'),{file}))}if(cmd==='render'){const file=a[1],snapshot=JSON.parse(fs.readFileSync(file,'utf8')),assets=val('--assets'),j:any={id:'render-'+Date.now().toString(36),status:'running',stage:'render',progress:{completed:0,total:0},snapshot,assets:assets?JSON.parse(fs.readFileSync(assets,'utf8')):{},created:Date.now()};await render(store,j);return out({jobId:j.id,status:j.status,output:j.output})}if(cmd==='submit'||cmd==='generate'){const file=a[1],t=compile(fs.readFileSync(file,'utf8'),{file,format:(val('--format')||undefined)as any,destination:val('--output'),overwrite:a.includes('--overwrite')}),j:any={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),status:'queued',stage:cmd==='generate'?'generate':'queued',progress:{completed:0,total:t.entries.filter((e:any)=>e.type==='speech').length},snapshot:t,created:Date.now()};store.add(j);try{const w=fork(process.argv[1],['worker'],{detached:true,stdio:'ignore'});w.on('error',e=>{j.error=`worker failed to start: ${e.message}; run the worker command manually`;store.update(j)});w.unref();return out({jobId:j.id,status:'queued'})}catch(e:any){j.error=`worker failed to start: ${e.message}; run the worker command manually`;store.update(j);return out({jobId:j.id,error:j.error})}}if(cmd==='status')return out(store.get(a[1])||{error:'job not found'});if(cmd==='list')return out(store.jobs);if(cmd==='cancel'){const j=store.get(a[1]);if(!j)return out({error:'job not found'});j.cancel=true;store.update(j);return out({jobId:j.id,status:'cancellation-requested'})}return out('commands: compile submit generate render status list cancel voices readiness')}catch(e:any){out({diagnostics:e.diagnostics||[{code:e.code||'ERROR',message:e.message}]});process.exitCode=2}}main();
+import { Command, CommanderError } from "commander";
+import { submit, generate, status, list, cancel } from "./commands/jobs";
+import { worker } from "./commands/worker";
+import { compileFile, renderFile } from "./commands/dialogue";
+import { cache, clean } from "./commands/storage";
+import { voices, checkReadiness } from "./commands/environment";
+
+const program = new Command();
+program.name("auto-podcast").description("Compile dialogue and produce local audio").option("--json", "output compact JSON");
+program.exitOverride();
+program.configureOutput({ writeErr: () => {} });
+
+function command(name: string, description: string, argument?: string) {
+  const sub = program.command(name).description(description).option("--json", "output compact JSON");
+  if (argument) sub.argument(argument);
+  return sub;
+}
+command("compile", "Compile a YAML dialogue", "<file>").action(compileFile);
+for (const [name, description, handler] of [
+  ["submit", "Queue a dialogue for rendering", submit],
+  ["generate", "Queue speech generation", generate],
+] as const) {
+  command(name, description, "<file>")
+    .option("--format <format>", "output format (wav or mp3)")
+    .option("--output <path>", "output destination")
+    .option("--overwrite", "replace an existing output")
+    .action(handler);
+}
+command("render", "Render a compiled snapshot", "<file>")
+  .option("--assets <file>", "JSON map of speech assets")
+  .option("--format <format>", "output format (wav or mp3)")
+  .option("--output <path>", "output destination")
+  .option("--overwrite", "replace an existing output").action(renderFile);
+command("status", "Show a job", "<jobId>").action(status);
+command("cancel", "Request job cancellation", "<jobId>").action(cancel);
+command("list", "List jobs").action(list);
+command("cache", "Show cache usage").action(cache);
+command("clean", "Clean cached clips or jobs").option("--cache", "remove cached clips").option("--jobs", "remove jobs").action(clean);
+command("voices", "List voices").action(voices);
+command("readiness", "Check dependencies").action(checkReadiness);
+command("worker", "Process queued jobs").action(worker);
+
+program.parseAsync(process.argv).catch((error: unknown) => {
+  if (error instanceof CommanderError && error.exitCode === 0) return;
+  const message = error instanceof Error ? error.message.replace(/^error: /, "") : String(error);
+  const response = { diagnostics: [{ code: "ERROR", message }] };
+  console.log(process.argv.includes("--json") ? JSON.stringify(response) : JSON.stringify(response, null, 2));
+  process.exitCode = 2;
+});
