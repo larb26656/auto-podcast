@@ -5,7 +5,6 @@ const os = require("node:os");
 const path = require("node:path");
 const { Command } = require("commander");
 const { Store, compile } = require("../dist/core");
-const { composeRegistry } = require("../dist/registry");
 const { Application } = require("../dist/application");
 const { worker } = require("../dist/commands/worker");
 const { wav } = require("../dist/audio/wav");
@@ -20,12 +19,12 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 	const active = new Promise((resolve) => (started = resolve));
 	let finish;
 	const gate = new Promise((resolve) => (finish = resolve));
-	const providers = await composeRegistry({
+	const providers = await {
 		fake: {
 			voices: () => [{ id: "v", name: "v" }],
 			cacheIdentity: "v1",
 			readiness: () => ({ ready: true }),
-			create: () => ({
+			...{
 				synthesize: async () => {
 					events.push("start");
 					started();
@@ -37,9 +36,9 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 					events.push("close");
 					assert.equal(new Store(dir).claim(), undefined);
 				},
-			}),
+			},
 		},
-	});
+	};
 	const app = new Application(providers);
 	const snapshot = compile(
 		"version: 1\nspeakers:\n a: {provider: fake, voice: v, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: hello}]",
@@ -81,12 +80,12 @@ test("worker reuses one provider across jobs and closes it after both complete",
 	const store = new Store(dir);
 	const events = [];
 	let created = 0;
-	const providers = await composeRegistry({
+	const providers = await {
 		fake: {
 			voices: () => [{ id: "v", name: "v" }],
 			cacheIdentity: "v1",
 			readiness: () => ({ ready: true }),
-			create: () => {
+			...(() => {
 				created++;
 				return {
 					synthesize: async (entry) => {
@@ -95,9 +94,9 @@ test("worker reuses one provider across jobs and closes it after both complete",
 					},
 					close: () => events.push("close"),
 				};
-			},
+			})(),
 		},
-	});
+	};
 	const app = new Application(providers);
 	for (const text of ["first", "second"]) {
 		const snapshot = compile(
@@ -133,16 +132,16 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		voices: () => [],
 		cacheIdentity: name,
 		readiness: () => ({ ready: true }),
-		create: () => ({
+		...{
 			synthesize: async () => Buffer.alloc(0),
 			close: () => {
 				events.push(name);
 				throw new Error(name + " close failed");
 			},
-		}),
+		},
 	});
 	const app = new Application(
-		await composeRegistry({ one: definition("one"), two: definition("two") }),
+		await { one: definition("one"), two: definition("two") },
 	);
 	const descriptor = Object.getOwnPropertyDescriptor(Store.prototype, "jobs");
 	Object.defineProperty(Store.prototype, "jobs", {
@@ -199,21 +198,21 @@ test("worker keeps its lock and handles repeated signals while providers close",
 	const gate = new Promise((resolve) => {
 		finish = resolve;
 	});
-	const providers = await composeRegistry({
+	const providers = await {
 		fake: {
 			voices: () => [],
 			cacheIdentity: "v1",
 			readiness: () => ({ ready: true }),
-			create: () => ({
+			...{
 				synthesize: async () => Buffer.alloc(0),
 				close: async () => {
 					started();
 					await gate;
 					throw new Error("close failed");
 				},
-			}),
+			},
 		},
-	});
+	};
 	const app = new Application(providers);
 	try {
 		await worker({}, new Command(), app);

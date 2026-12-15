@@ -14,7 +14,8 @@ function asTestRegistry(provider) {
 			voices: () => [],
 			cacheIdentity:
 				provider.cacheIdentity ?? "test-" + require("node:crypto").randomUUID(),
-			create: () => provider,
+			synthesize: provider.synthesize.bind(provider),
+			close: provider.close?.bind(provider) ?? (() => {}),
 			readiness: () => provider.readiness?.() ?? { ready: true },
 		},
 	};
@@ -610,7 +611,7 @@ test("registry versions isolate caches and resources close at shutdown", async (
 		cacheIdentity: version,
 		voices: () => [{ id: "f_young_clear", name: "Clear" }],
 		readiness: () => ({ ready: true }),
-		create: () => ({
+		...{
 			async synthesize(clip) {
 				calls++;
 				return new DeterministicProvider().synthesize(clip);
@@ -618,7 +619,7 @@ test("registry versions isolate caches and resources close at shutdown", async (
 			close() {
 				closed++;
 			},
-		}),
+		},
 	});
 	for (const [id, version] of [
 		["one", "v1"],
@@ -634,7 +635,7 @@ test("registry versions isolate caches and resources close at shutdown", async (
 			created: Date.now(),
 		};
 		store.add(job);
-		const providers = await c.composeRegistry({ wayu: definition(version) });
+		const providers = await { wayu: definition(version) };
 		await c.runJob(store, job, asTestRegistry(providers));
 		await c.closeRegistry(providers);
 		assert.equal(job.status, "completed", job.error?.message);
@@ -650,7 +651,8 @@ test("provider catalogue errors retain source diagnostics", () => {
 		cacheIdentity: "v1",
 		voices: () => [{ id: "valid", name: "Valid" }],
 		readiness: () => ({ ready: true }),
-		create: () => new DeterministicProvider(),
+		synthesize: (clip) => new DeterministicProvider().synthesize(clip),
+		close() {},
 	};
 	assert.throws(
 		() =>
@@ -699,14 +701,14 @@ test("registry provider closes after synthesis fails", async () => {
 		cacheIdentity: "failure-v1",
 		voices: () => [],
 		readiness: () => ({ ready: true }),
-		create: () => ({
+		...{
 			async synthesize() {
 				throw Error("unavailable");
 			},
 			close() {
 				closed = true;
 			},
-		}),
+		},
 	};
 	const job = {
 		id: "failure",
@@ -717,7 +719,7 @@ test("registry provider closes after synthesis fails", async () => {
 		created: Date.now(),
 	};
 	store.add(job);
-	const providers = await c.composeRegistry({ wayu: definition });
+	const providers = await { wayu: definition };
 	await c.runJob(store, job, asTestRegistry(providers));
 	assert.equal(job.status, "failed");
 	assert.equal(closed, false);
@@ -764,12 +766,13 @@ test("job checks every used provider before cached or new stems", async () => {
 			checked.push(name);
 			return { ready: ready || name === "ready", message: `Install ${name}` };
 		},
-		create: () => ({
+		...{
 			async synthesize(entry) {
 				synthesized.push(entry.id);
 				return new DeterministicProvider().synthesize(entry);
 			},
-		}),
+			close() {},
+		},
 	});
 	const providers = Object.fromEntries(
 		["ready", "first", "second", "unused"].map((name) => [
@@ -861,12 +864,13 @@ test("preflight reports unknown and unready providers together without publishin
 			voices: () => [],
 			cacheIdentity: "v1",
 			readiness: () => ({ ready: false, message: "install model" }),
-			create: () => ({
+			...{
 				async synthesize() {
 					calls++;
 					return c.wav(Buffer.from([1, 0]));
 				},
-			}),
+				close() {},
+			},
 		},
 	};
 	const snapshot = c.compile(
@@ -897,26 +901,24 @@ test("all instantiated providers close when one close fails", async () => {
 		fs.mkdtempSync(path.join(os.tmpdir(), "close-all-")),
 	);
 	const closed = [];
-	const providers = await c.composeRegistry(
-		Object.fromEntries(
-			["first", "second"].map((name) => [
-				name,
-				{
-					cacheIdentity: name,
-					voices: () => [{ id: "voice", name: "Voice" }],
-					readiness: () => ({ ready: true }),
-					create: () => ({
-						async synthesize(entry) {
-							return new DeterministicProvider().synthesize(entry);
-						},
-						close() {
-							closed.push(name);
-							if (name === "first") throw Error("close failed");
-						},
-					}),
+	const providers = await Object.fromEntries(
+		["first", "second"].map((name) => [
+			name,
+			{
+				cacheIdentity: name,
+				voices: () => [{ id: "voice", name: "Voice" }],
+				readiness: () => ({ ready: true }),
+				...{
+					async synthesize(entry) {
+						return new DeterministicProvider().synthesize(entry);
+					},
+					close() {
+						closed.push(name);
+						if (name === "first") throw Error("close failed");
+					},
 				},
-			]),
-		),
+			},
+		]),
 	);
 	const snapshot = c.compile(
 		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}, {type: speech, id: y, speaker: b, text: world}]",
@@ -943,28 +945,26 @@ test("mixed providers route distinct audio and close on cancellation", async () 
 	);
 	const closed = [],
 		calls = [];
-	const providers = await c.composeRegistry(
-		Object.fromEntries(
-			["first", "second"].map((name, i) => [
-				name,
-				{
-					cacheIdentity: name,
-					voices: () => [{ id: "voice", name: "Voice" }],
-					readiness: () => ({ ready: true }),
-					create: () => ({
-						async synthesize(entry) {
-							calls.push([name, entry.id]);
-							if (entry.id === "y") store.cancel("mixed");
+	const providers = await Object.fromEntries(
+		["first", "second"].map((name, i) => [
+			name,
+			{
+				cacheIdentity: name,
+				voices: () => [{ id: "voice", name: "Voice" }],
+				readiness: () => ({ ready: true }),
+				...{
+					async synthesize(entry) {
+						calls.push([name, entry.id]);
+						if (entry.id === "y") store.cancel("mixed");
 
-							return c.wav(Buffer.from([i + 1, 0]));
-						},
-						close() {
-							closed.push(name);
-						},
-					}),
+						return c.wav(Buffer.from([i + 1, 0]));
+					},
+					close() {
+						closed.push(name);
+					},
 				},
-			]),
-		),
+			},
+		]),
 	);
 	const snapshot = c.compile(
 		"version: 1\nspeakers:\n a: {provider: first, voice: voice, speed: 1}\n b: {provider: second, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: same}, {type: speech, id: y, speaker: b, text: same}, {type: speech, id: z, speaker: a, text: skipped}]",
@@ -1083,21 +1083,21 @@ test("synthesis error remains visible when cleanup also fails", async () => {
 		created: Date.now(),
 	};
 	store.add(job);
-	const providers = await c.composeRegistry({
+	const providers = await {
 		wayu: {
 			cacheIdentity: "failed",
 			voices: () => [],
 			readiness: () => ({ ready: true }),
-			create: () => ({
+			...{
 				async synthesize() {
 					throw Error("synthesis failed");
 				},
 				close() {
 					throw Error("cleanup failed");
 				},
-			}),
+			},
 		},
-	});
+	};
 	await c.runJob(store, job, asTestRegistry(providers));
 	assert.equal(job.status, "failed");
 	assert.match(job.error.message, /synthesis failed/);
@@ -1110,12 +1110,12 @@ test("application registry keeps providers alive across jobs until shutdown", as
 	);
 	let created = 0,
 		closed = 0;
-	const providers = await c.composeRegistry({
+	const providers = await {
 		wayu: {
 			voices: () => [{ id: "voice", name: "Voice" }],
 			cacheIdentity: "v1",
 			readiness: () => ({ ready: true }),
-			create: () => {
+			...(() => {
 				created++;
 				return {
 					synthesize: (clip) => new DeterministicProvider().synthesize(clip),
@@ -1123,9 +1123,9 @@ test("application registry keeps providers alive across jobs until shutdown", as
 						closed++;
 					},
 				};
-			},
+			})(),
 		},
-	});
+	};
 	const snapshot = c.compile(
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: voice, speed: 1}\nscript: [{type: speech, id: x, speaker: a, text: hello}]",
 		{ registry: providers },
@@ -1248,16 +1248,15 @@ test("registry accepts a supplied instance and closes it once", async () => {
 			closed++;
 		},
 	};
-	const providers = await c.composeRegistry({
+	const providers = await {
 		example: {
-			instance,
+			...instance,
 			voices: () => [],
 			cacheIdentity: "example-v1",
 			readiness: () => ({ ready: true }),
 		},
-	});
-	assert.equal(providers.example.create(), instance);
-	assert.equal(providers.example.instance, instance);
+	};
+	assert.equal(providers.example.synthesize, instance.synthesize);
 	await c.closeRegistry(providers);
 	assert.equal(closed, 1);
 });

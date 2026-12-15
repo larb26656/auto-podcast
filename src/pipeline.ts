@@ -2,7 +2,6 @@ import type { Registry } from "./registry";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import type { Provider } from "./providers/types";
 import { wav, pcmData } from "./audio/wav";
 import { plan } from "./audio/plan";
 import { Store, Job } from "./store";
@@ -16,7 +15,6 @@ function requireRegistry(providers: Registry): void {
 export async function generate(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
 	validateSnapshot(j.snapshot);
-	const instances = new Map<string, Provider>();
 	{
 		j.stage = "generate";
 		j.progress.completed = 0;
@@ -73,13 +71,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			const identity = definition.cacheIdentity;
 			let b: Buffer | undefined = s.cache(e, identity);
 			if (!b) {
-				let provider = instances.get(name);
-				if (!provider) {
-					provider = definition.instance ?? definition.create();
-					instances.set(name, provider);
-				}
-
-				b = await provider.synthesize(e);
+				b = await definition.synthesize(e);
 				s.put(e, b, identity);
 			}
 

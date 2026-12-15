@@ -122,7 +122,7 @@ all exports. It requires padding before an immediately following comment too;
 no padding is required at the end of a file. TypeScript 6 is used because the
 ESLint TypeScript parser's supported peer range does not yet include 7.
 
-Provider instances are composed once for each CLI application. A worker reuses them across jobs and, on shutdown, finishes its active job, closes every provider, then releases its worker lock. Compilation can also accept preloaded catalogue data; the CLI collects catalogues only for providers referenced by speakers and reports catalogue failures with source locations.
+The application composes a registry of provider instances once per CLI invocation. Each instance supplies its voices, readiness, cache identity, synthesis, and cleanup; callers can inject their own registry. A worker reuses them across jobs and, on shutdown, finishes its active job, closes every provider, then releases its worker lock. Compilation can also accept preloaded catalogue data; the CLI collects catalogues only for providers referenced by speakers and reports catalogue failures with source locations.
 
 ## Breaking changes
 
