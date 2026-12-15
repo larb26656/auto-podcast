@@ -4,7 +4,8 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { Speech, Transcript } from "./compiler";
-import { key, pcmData } from "./provider";
+import { key } from "./audio/cache";
+import { pcmData } from "./audio/wav";
 function root() {
 	return process.env.WAYU_DATA_DIR || path.join(os.homedir(), ".wayu-dialogue");
 }

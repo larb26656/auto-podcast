@@ -3,8 +3,10 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { VOICES, MODEL_REVISION } from "./compiler";
-import { Provider, wav, plan, pcmData } from "./provider";
+import { VOICES, MODEL_REVISION } from "./providers/wayu";
+import type { Provider } from "./providers/types";
+import { wav, pcmData } from "./audio/wav";
+import { plan } from "./audio/plan";
 import { Store, Job } from "./store";
 function resolveProviders(j: Job, p?: Provider | Registry): Registry {
 	if (!p) return registry();
