@@ -17,6 +17,8 @@ npm run cli -- readiness --json
 
 Jobs and cache are retained in `$WAYU_DATA_DIR` or `~/.wayu-dialogue`. Use `clean --cache` or `clean --jobs` explicitly. Destination files are protected unless `--overwrite` is supplied. The YAML shape is `version: 1`, integer `seed`, `speakers` with `provider`, `voice`, `speed`, and an ordered `script` of `speech` or `silence` entries.
 
+Submission is non-blocking: it snapshots the compiled transcript, enqueues a durable job, and starts a detached worker. Job state, generated assets, playback plan, and output are retained under the data directory and can be inspected from another working directory. The deterministic provider is used by default; set `WAYU_PROVIDER=python` to invoke the existing `render.py` boundary. `compile` returns structured diagnostics (including all detected validation errors), and omitted project seeds are normalized to the effective default seed in the snapshot.
+
 The original Python Wayu renderer remains available below for model-backed experiments.
 
 Render a transcript with Wayu-Paxa-TTS-Edge locally on CPU. `transcript.json` is the source of truth: `schemaVersion: 1`, integer `seed`, named `speakers` with model `voice` and `speed`, and ordered `clips` with unique stable IDs. A speech clip has `speaker` and nonempty `text`; a silence clip has integer `durationMs`. Clips are concatenated in order with no implicit gaps. Speed is restricted to 0.5–2.0 and silence to 0–600000 ms.
