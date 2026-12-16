@@ -1,6 +1,8 @@
 # Auto Podcast
 
-![Pixel art of a robot wearing headphones beside a microphone and the words Auto Podcast](docs/images/auto-podcast.png)
+<p align="center">
+  <img src="docs/images/auto-podcast-robot.png" alt="Auto Podcast pixel art robot wearing headphones beside a microphone" width="400">
+</p>
 
 Turn a YAML dialogue into a podcast with the `auto-podcast` CLI. Choose speakers, write their lines, and generate a WAV or MP3 file. The CLI can be used directly or by an AI agent.
 
