@@ -101,7 +101,7 @@ test("providers lists production providers in JSON", () => {
 		encoding: "utf8",
 	});
 	assert.equal(result.status, 0, result.stdout);
-	assert.deepEqual(JSON.parse(result.stdout).providers, ["wayu"]);
+	assert.deepEqual(JSON.parse(result.stdout).providers, ["wayu", "paxa"]);
 });
 
 test("provider details include Wayu voice IDs and names", () => {
@@ -230,7 +230,7 @@ test("production composition ignores test flags and uses real Wayu readiness", (
 	});
 	assert.equal(result.status, 1);
 	const state = JSON.parse(result.stdout);
-	assert.deepEqual(Object.keys(state.providers), ["wayu"]);
+	assert.deepEqual(Object.keys(state.providers), ["wayu", "paxa"]);
 	assert.equal(state.providers.wayu.ready, false);
 });
 

@@ -1,6 +1,6 @@
 import type { Registry } from "../registry";
 import { Command } from "commander";
-import { readiness } from "../core";
+import { readinessAsync } from "../core";
 import { execute } from "./context";
 
 export function voices(
@@ -8,8 +8,8 @@ export function voices(
 	command: Command,
 	registry: Registry,
 ) {
-	return execute(command, registry, ({ out, registry }) =>
-		out({ voices: registry.wayu.voices().map((voice) => voice.id) }),
+	return execute(command, registry, async ({ out, registry }) =>
+		out({ voices: (await registry.wayu.voices()).map((voice) => voice.id) }),
 	);
 }
 export function checkReadiness(
@@ -17,8 +17,8 @@ export function checkReadiness(
 	command: Command,
 	registry: Registry,
 ) {
-	return execute(command, registry, ({ out, registry }) => {
-		const state = readiness(registry);
+	return execute(command, registry, async ({ out, registry }) => {
+		const state = await readinessAsync(registry);
 		if (
 			!Object.values(state.providers).every((provider) => provider.ready) ||
 			!state.ffmpeg
@@ -35,7 +35,7 @@ export function providers(
 	command: Command,
 	registry: Registry,
 ) {
-	return execute(command, registry, ({ out, registry }) => {
+	return execute(command, registry, async ({ out, registry }) => {
 		const available = registry;
 		if (!name) return out({ providers: Object.keys(available) });
 
@@ -43,7 +43,7 @@ export function providers(
 			throw new Error(`Unknown provider: ${name}`);
 
 		try {
-			return out({ provider: name, voices: available[name].voices() });
+			return out({ provider: name, voices: await available[name].voices() });
 		} catch (error) {
 			throw new Error(
 				`Voice catalogue unavailable for ${name}: ${error instanceof Error ? error.message : String(error)}`,

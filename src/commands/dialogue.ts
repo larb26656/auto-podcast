@@ -2,7 +2,7 @@ import type { Registry } from "../registry";
 import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
-import { compile, collectCatalogues, render } from "../core";
+import { compile, collectCataloguesAsync, render } from "../core";
 import { execute } from "./context";
 
 export function compileFile(
@@ -11,17 +11,15 @@ export function compileFile(
 	command: Command,
 	registry: Registry,
 ) {
-	return execute(command, registry, ({ out, registry }) =>
-		(() => {
-			const source = fs.readFileSync(file, "utf8");
-			return out(
-				compile(source, {
-					file,
-					catalogues: collectCatalogues(source, registry),
-				}),
-			);
-		})(),
-	);
+	return execute(command, registry, async ({ out, registry }) => {
+		const source = fs.readFileSync(file, "utf8");
+		return out(
+			compile(source, {
+				file,
+				catalogues: await collectCataloguesAsync(source, registry),
+			}),
+		);
+	});
 }
 export function renderFile(
 	file: string,

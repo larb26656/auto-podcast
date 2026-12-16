@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fork } from "node:child_process";
 import { Command } from "commander";
-import { compile, collectCatalogues } from "../core";
+import { compile, collectCataloguesAsync } from "../core";
 import { execute } from "./context";
 
 function queue(
@@ -19,7 +19,7 @@ function queue(
 			const source = fs.readFileSync(file!, "utf8");
 			const t = compile(source, {
 					file,
-					catalogues: collectCatalogues(source, registry),
+					catalogues: await collectCataloguesAsync(source, registry),
 					format: (options.format || undefined) as any,
 					destination: options.output
 						? path.resolve(options.output!)

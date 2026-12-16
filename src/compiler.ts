@@ -58,7 +58,41 @@ export function collectCatalogues(
 			continue;
 
 		try {
-			result[name] = { voices: providers[name].voices() };
+			const voices = providers[name].voices();
+			if (voices instanceof Promise) {
+				void voices.catch(() => {});
+				throw new Error(
+					"Asynchronous provider requires collectCataloguesAsync",
+				);
+			}
+
+			result[name] = { voices };
+		} catch (error) {
+			result[name] = {
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+	}
+	return result;
+}
+
+export async function collectCataloguesAsync(
+	source: string,
+	providers: Registry,
+): Promise<Catalogues> {
+	const result: Catalogues = Object.create(null);
+	const parsed: any = parseDocument(source).toJS();
+	for (const speaker of Object.values<any>(parsed?.speakers || {})) {
+		const name = speaker?.provider;
+		if (
+			typeof name !== "string" ||
+			Object.hasOwn(result, name) ||
+			!Object.hasOwn(providers, name)
+		)
+			continue;
+
+		try {
+			result[name] = { voices: await providers[name].voices() };
 		} catch (error) {
 			result[name] = {
 				error: error instanceof Error ? error.message : String(error),

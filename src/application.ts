@@ -1,4 +1,9 @@
 import { closeRegistry } from "./registry";
+import os from "node:os";
+import path from "node:path";
+import { FileCredentialStore } from "./credentials";
+import { FileJsonCache } from "./json-cache";
+import { PaxaProvider } from "./providers/paxa";
 import { WayuProvider } from "./providers/wayu";
 import type { Registry } from "./registry";
 
@@ -37,6 +42,16 @@ export async function registry(): Promise<Registry> {
 	const providers: Registry = Object.create(null);
 	try {
 		providers.wayu = new WayuProvider();
+		providers.paxa = new PaxaProvider(
+			new FileCredentialStore(),
+			new FileJsonCache(
+				path.join(
+					process.env.AUTO_PODCAST_DATA_DIR ||
+						path.join(os.homedir(), ".auto-podcast"),
+					"json-cache",
+				),
+			),
+		);
 		return providers;
 	} catch (error) {
 		try {
