@@ -8,7 +8,7 @@
 	},
 	"scripts": {
 		"build": "tsdown",
-		"test": "npm run build && vitest run --pool threads",
+		"test": "npm run build && npm run test:run",
 		"cli": "npm run build && node dist/cli.js",
 		"format": "biome format --write .",
 		"format:check": "biome format .",
@@ -18,7 +18,8 @@
 		"lint:biome": "biome lint .",
 		"lint:padding": "eslint .",
 		"lint:padding:fix": "eslint . --fix",
-		"dev": "tsx src/cli.ts"
+		"dev": "tsx src/cli.ts",
+		"test:run": "vitest run --pool threads"
 	},
 	"keywords": [],
 	"author": "",
