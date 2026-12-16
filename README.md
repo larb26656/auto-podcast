@@ -22,9 +22,9 @@ npm link
 auto-podcast readiness --json
 ```
 
-The first Wayu synthesis downloads model weights, so it needs an internet connection. Readiness checks dependencies; it does not generate audio.
+Readiness checks dependencies; it does not generate audio.
 
-`npm link` makes the command available on your PATH, but it still uses this checkout and its `.venv`. Keep them in place and run `npm run build` after changing the source. Set `WAYU_PYTHON` if you need a different Python 3.12 environment with the locked dependencies.
+`npm link` makes the command available on your PATH, but it still uses this checkout and its `.venv`. Keep them in place and run `npm run build` after changing the source.
 
 ## 2. Write a dialogue
 
@@ -57,12 +57,7 @@ script:
 
 Each entry needs a unique `id`. Speech entries refer to a speaker; silence entries specify a duration in milliseconds. Speaker speed ranges from `0.5` to `2` (normal is `1`); silence can be `0`–`600000` ms.
 
-See available providers and voices:
-
-```sh
-auto-podcast providers --json
-auto-podcast providers wayu --json
-```
+See [Providers](#providers) for available voices and provider setup.
 
 ## 3. Generate audio
 
@@ -81,7 +76,36 @@ When the status is `completed`, the requested file is available as `dialogue.mp3
 
 Use `--overwrite` to replace an existing destination. Without export settings or CLI options, the format defaults to WAV and the output stays in the job directory.
 
-## Use Paxa
+## Providers
+
+List available providers and check their readiness:
+
+```sh
+auto-podcast providers --json
+auto-podcast readiness --json
+```
+
+Choose a provider and one of its voices for each speaker. You can use Wayu and Paxa in the same dialogue.
+
+### Wayu
+
+Wayu generates Thai speech locally. It does not need an API key. The first synthesis downloads the model weights, so it needs an internet connection.
+
+```sh
+auto-podcast providers wayu --json
+```
+
+```yaml
+provider: wayu
+voice: m_young_clear
+speed: 1.0
+```
+
+By default, Wayu uses `.venv/bin/python` in the repository. Set `WAYU_PYTHON` to use another Python 3.12 environment with the locked dependencies. See [License](#license) for restrictions on the Wayu model weights.
+
+### Paxa Flash v2
+
+Paxa generates speech through a cloud API. An API key is required and usage may incur charges.
 
 Create `~/.config/auto-podcast/credentials.json`:
 
@@ -89,9 +113,17 @@ Create `~/.config/auto-podcast/credentials.json`:
 {"paxa":{"apiKey":"YOUR_API_KEY"}}
 ```
 
-Keep the key out of version control and restrict access, for example with `chmod 600 ~/.config/auto-podcast/credentials.json`. Wayu does not need this file.
+Keep the key out of version control and restrict access, for example with `chmod 600 ~/.config/auto-podcast/credentials.json`.
 
-List voices with `auto-podcast providers paxa --json`, then set a speaker's `provider: paxa` and a listed voice, such as `khanomkrok`. Run `auto-podcast readiness --json` to check configuration. Text and voice settings are sent to Paxa; see its [API documentation](https://paxalabs.com/docs/api/text-to-speech) for service and billing details.
+List voices with `auto-podcast providers paxa --json`, then choose a listed voice for the speaker:
+
+```yaml
+provider: paxa
+voice: khanomkrok
+speed: 1.0
+```
+
+Text and voice settings are sent to Paxa; see its [API documentation](https://paxalabs.com/docs/api/text-to-speech) for service and billing details.
 
 ## Useful commands
 
