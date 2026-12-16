@@ -21,6 +21,7 @@ export type Context = {
 
 export function context(command: Command, registry: Registry): Context {
 	const options: CliOptions = { ...command.parent?.opts(), ...command.opts() };
+
 	return {
 		options,
 		store: new Store(),

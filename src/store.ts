@@ -28,8 +28,11 @@ export type Job = {
 
 export class Store {
 	dir: string;
+
 	private db: DatabaseSync;
+
 	private lockDb?: DatabaseSync;
+
 	constructor(dir = root()) {
 		this.dir = dir;
 		fs.mkdirSync(path.join(dir, "jobs"), { recursive: true });
@@ -39,6 +42,7 @@ export class Store {
 			"PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL)",
 		);
 	}
+
 	get jobs(): Job[] {
 		return (
 			this.db.prepare("SELECT data FROM jobs ORDER BY seq").all() as {
@@ -46,17 +50,21 @@ export class Store {
 			}[]
 		).map((row) => JSON.parse(row.data));
 	}
+
 	add(j: Job) {
 		this.db
 			.prepare("INSERT INTO jobs (id, data) VALUES (?, ?)")
 			.run(j.id, JSON.stringify(j));
 	}
+
 	get(id: string): Job | undefined {
 		const row = this.db.prepare("SELECT data FROM jobs WHERE id = ?").get(id) as
 			| { data: string }
 			| undefined;
+
 		return row ? JSON.parse(row.data) : undefined;
 	}
+
 	update(j: Job) {
 		// Preserve a cancellation requested by another process while this job was running.
 		this.db
@@ -65,9 +73,11 @@ export class Store {
 			)
 			.run(JSON.stringify(j), JSON.stringify(j), j.id);
 	}
+
 	clearJobs() {
 		this.db.exec("DELETE FROM jobs; VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
 	}
+
 	cancel(id: string) {
 		this.db
 			.prepare(
@@ -75,14 +85,18 @@ export class Store {
 			)
 			.run(id);
 	}
+
 	cachePath(c: Speech, identity: string) {
 		return path.join(this.dir, "cache", key(c, identity) + ".wav");
 	}
+
 	cache(c: Speech, identity: string) {
 		const f = this.cachePath(c, identity);
+
 		if (!fs.existsSync(f)) return undefined;
 
 		const audio = fs.readFileSync(f);
+
 		try {
 			pcmData(audio);
 			return audio;
@@ -90,10 +104,12 @@ export class Store {
 			return undefined;
 		}
 	}
+
 	put(c: Speech, b: Buffer, identity: string) {
 		pcmData(b);
 		const f = this.cachePath(c, identity);
 		const tmp = f + "." + crypto.randomUUID() + ".tmp";
+
 		try {
 			fs.writeFileSync(tmp, b, { flag: "wx" });
 			fs.renameSync(tmp, f);
@@ -101,10 +117,12 @@ export class Store {
 			fs.rmSync(tmp, { force: true });
 		}
 	}
+
 	claim(): number | undefined {
 		if (this.lockDb) return undefined;
 
 		const db = new DatabaseSync(path.join(this.dir, "worker-lock.sqlite"));
+
 		try {
 			db.exec("PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
 			this.lockDb = db;
@@ -117,8 +135,10 @@ export class Store {
 			throw error;
 		}
 	}
+
 	release(_token: number) {
 		const db = this.lockDb;
+
 		this.lockDb = undefined;
 		try {
 			db?.exec("ROLLBACK");

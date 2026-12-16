@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 const readline = require("node:readline");
 const input = readline.createInterface({ input: process.stdin });
+
 input.on("line", (line) => {
 	const request = JSON.parse(line);
+
 	if (request.text === "malformed") return console.log("not json");
 
 	if (request.text === "exit") {

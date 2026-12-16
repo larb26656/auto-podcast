@@ -8,6 +8,7 @@ import type { Provider, Voice } from "./types";
 const MODEL = "paxa-tts-flash-v2";
 const CACHE_KEY = "paxa:voices:" + MODEL;
 const TTL = 24 * 60 * 60 * 1000;
+
 function validVoices(value: unknown): value is Voice[] {
 	return (
 		Array.isArray(value) &&
@@ -27,14 +28,18 @@ export function paxaSpeed(speed: number): number {
 }
 export class PaxaProvider implements Provider {
 	readonly cacheIdentity = `paxa:${MODEL}:wav:24000:mono:pcm16:speed-v1`;
+
 	private closed = false;
+
 	private readonly controllers = new Set<AbortController>();
+
 	constructor(
 		private readonly credentials: CredentialStore,
 		private readonly cache: JsonCache,
 		private readonly request: typeof fetch = fetch,
 		private readonly warn: (message: string) => void = console.warn,
 	) {}
+
 	private async call(
 		endpoint: string,
 		init: RequestInit = {},
@@ -43,14 +48,17 @@ export class PaxaProvider implements Provider {
 		if (this.closed) throw new Error("Paxa provider is closed");
 
 		const controller = new AbortController();
+
 		this.controllers.add(controller);
 		const timer = setTimeout(() => controller.abort(), timeout);
+
 		try {
 			const response = await this.request(
 				`https://api.paxalabs.com${endpoint}`,
 				{ ...init, signal: controller.signal },
 			);
 			const bytes = await response.arrayBuffer();
+
 			return new Response(bytes, {
 				status: response.status,
 				statusText: response.statusText,
@@ -61,21 +69,27 @@ export class PaxaProvider implements Provider {
 			this.controllers.delete(controller);
 		}
 	}
+
 	async voices(): Promise<Voice[]> {
 		const fresh = this.cache.get(CACHE_KEY);
+
 		if (fresh && validVoices(fresh.value)) return fresh.value;
 
 		const stale = this.cache.get(CACHE_KEY, { allowExpired: true });
+
 		try {
 			const response = await this.call("/v1/voices");
+
 			if (!response.ok) throw new Error("unavailable");
 
 			const data: any = await response.json();
+
 			if (!Array.isArray(data?.voices)) throw new Error("invalid response");
 
 			const list = data.voices
 				.filter((v: any) => v?.model === MODEL)
 				.map((v: any) => ({ id: v.id, name: v.name }));
+
 			if (!validVoices(list)) throw new Error("invalid response");
 
 			this.cache.set(CACHE_KEY, list, TTL);
@@ -89,8 +103,10 @@ export class PaxaProvider implements Provider {
 			throw new Error("Paxa voice catalogue unavailable");
 		}
 	}
+
 	async readiness() {
 		let key: string | undefined;
+
 		try {
 			key = this.credentials.getApiKey("paxa");
 		} catch (error) {
@@ -102,6 +118,7 @@ export class PaxaProvider implements Provider {
 			const response = await this.call("/v1/me", {
 				headers: { Authorization: `Bearer ${key}` },
 			});
+
 			if (response.status === 401)
 				return { ready: false, message: "Paxa API key is invalid" };
 
@@ -119,8 +136,10 @@ export class PaxaProvider implements Provider {
 			};
 		}
 	}
+
 	async synthesize(c: Speech): Promise<Buffer> {
 		const key = this.credentials.getApiKey("paxa");
+
 		if (!key) throw new Error("Paxa credentials missing");
 
 		const body = JSON.stringify({
@@ -133,8 +152,10 @@ export class PaxaProvider implements Provider {
 			speed: paxaSpeed(c.speed),
 		});
 		const id = crypto.randomUUID();
+
 		for (let attempt = 0; attempt < 2; attempt++) {
 			let response: Response;
+
 			try {
 				response = await this.call(
 					"/v1/tts",
@@ -157,6 +178,7 @@ export class PaxaProvider implements Provider {
 			if (!response.ok) {
 				if (attempt === 0 && [429, 500, 503].includes(response.status)) {
 					const retry = Number(response.headers.get("retry-after"));
+
 					if (retry > 10)
 						throw new Error(
 							`Paxa synthesis rate limited; retry after ${retry} seconds`,
@@ -172,11 +194,13 @@ export class PaxaProvider implements Provider {
 			}
 
 			const audio = Buffer.from(await response.arrayBuffer());
+
 			pcmData(audio);
 			return audio;
 		}
 		throw new Error("Paxa synthesis unavailable");
 	}
+
 	async close() {
 		this.closed = true;
 		for (const controller of this.controllers) controller.abort();

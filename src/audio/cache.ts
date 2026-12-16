@@ -7,6 +7,7 @@ export function key(c: Speech, identity: string) {
 		throw new Error("Provider and cache identity are required");
 
 	const { id: _id, speaker: _speaker, ...inputs } = c;
+
 	return crypto
 		.createHash("sha256")
 		.update(JSON.stringify([identity, inputs]))

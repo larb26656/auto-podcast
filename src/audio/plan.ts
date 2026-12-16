@@ -4,6 +4,7 @@ import { pcmData } from "./wav";
 export function plan(t: Transcript, a: Record<string, Buffer>) {
 	let at = 0;
 	const entries: any[] = [];
+
 	for (const e of t.entries) {
 		if (e.type === "silence") {
 			entries.push({
@@ -18,6 +19,7 @@ export function plan(t: Transcript, a: Record<string, Buffer>) {
 				throw Error(`missing asset ${e.id}; generate it before rendering`);
 
 			const ms = Math.round((pcmData(a[e.id]).length / 48000) * 1000);
+
 			entries.push({
 				type: "speech",
 				id: e.id,

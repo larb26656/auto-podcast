@@ -14,8 +14,10 @@ test("readiness reports the composed Wayu status and voice catalogue", async () 
 			...{ synthesize: async () => Buffer.alloc(0), async close() {} },
 		},
 	};
+
 	try {
 		const state = await readiness(providers);
+
 		assert.equal(state.providers.wayu.ready, false);
 		assert.equal(
 			state.providers.wayu.message,

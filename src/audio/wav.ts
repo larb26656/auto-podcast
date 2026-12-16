@@ -1,5 +1,6 @@
 export function wav(p: Buffer) {
 	const h = Buffer.alloc(44);
+
 	h.write("RIFF");
 	h.writeUInt32LE(36 + p.length, 4);
 	h.write("WAVE", 8);
@@ -27,10 +28,12 @@ export function pcmData(audio: Buffer): Buffer {
 
 	let format = false;
 	let data: Buffer | undefined;
+
 	for (let offset = 12; offset + 8 <= audio.length; ) {
 		const id = audio.toString("ascii", offset, offset + 4);
 		const size = audio.readUInt32LE(offset + 4);
 		const start = offset + 8;
+
 		if (start + size > audio.length) throw new Error("Truncated WAV asset");
 
 		if (id === "fmt ") {

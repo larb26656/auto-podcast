@@ -13,9 +13,11 @@ export async function worker(
 	const stop = () => {
 		stopping = true;
 	};
+
 	process.on("SIGINT", stop);
 	process.on("SIGTERM", stop);
 	let fd: number | undefined;
+
 	app.afterProvidersClose(() => {
 		try {
 			if (fd !== undefined) store.release(fd);
@@ -48,6 +50,7 @@ export async function worker(
 			const j: any = store.jobs.find(
 				(x) => x.status === "queued" || x.status === "running",
 			);
+
 			if (!j) {
 				await new Promise((resolve) => setTimeout(resolve, 500));
 				if (

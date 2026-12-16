@@ -26,10 +26,12 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 					.map((entry) => entry.provider),
 			);
 			const failures: string[] = [];
+
 			for (const name of names) {
 				const definition = Object.hasOwn(providers, name)
 					? providers[name]
 					: undefined;
+
 				if (!definition) {
 					failures.push(`${name}: unknown provider`);
 					continue;
@@ -37,6 +39,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 
 				try {
 					const state = await definition.readiness();
+
 					if (!state.ready)
 						failures.push(
 							`${name}: ${state.message || "Provider is not ready; check its dependencies and configuration"}`,
@@ -66,10 +69,12 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			const definition = Object.hasOwn(providers, name)
 				? providers[name]
 				: undefined;
+
 			if (!definition) throw new Error(`unknown provider ${name}`);
 
 			const identity = definition.cacheIdentity;
 			let b: Buffer | undefined = s.cache(e, identity);
+
 			if (!b) {
 				b = await definition.synthesize(e);
 				s.put(e, b, identity);
@@ -93,14 +98,17 @@ export async function render(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
 	validateSnapshot(j.snapshot);
 	const a: Record<string, Buffer> = {};
+
 	for (const entry of j.snapshot.entries) {
 		if (entry.type !== "speech") continue;
 
 		const asset = j.assets?.[entry.id];
+
 		if (!asset) continue;
 
 		if (path.isAbsolute(asset)) {
 			const def = providers[entry.provider];
+
 			if (
 				!def ||
 				path.basename(asset) !==
@@ -127,6 +135,7 @@ export async function render(s: Store, j: Job, providers: Registry) {
 		),
 	);
 	const out = path.join(s.dir, "jobs", j.id + "." + j.snapshot.export.format);
+
 	if (j.snapshot.export.format === "mp3") {
 		const result = spawnSync(
 			"ffmpeg",
@@ -148,6 +157,7 @@ export async function render(s: Store, j: Job, providers: Registry) {
 			],
 			{ input: all },
 		);
+
 		if (result.status !== 0)
 			throw new Error(
 				`FFmpeg failed: ${result.stderr?.toString() || result.error?.message}`,
@@ -171,6 +181,7 @@ export async function render(s: Store, j: Job, providers: Registry) {
 			path.dirname(destination),
 			`.${path.basename(destination)}.${process.pid}.${Date.now()}.tmp`,
 		);
+
 		try {
 			fs.copyFileSync(out, temp, fs.constants.COPYFILE_EXCL);
 			if (j.snapshot.export.overwrite) fs.renameSync(temp, destination);
@@ -213,6 +224,7 @@ export async function runJob(s: Store, j: Job, providers: Registry) {
 		j.snapshot.export.destination
 	) {
 		const destination = j.snapshot.export.destination;
+
 		if (filesEqual(destination, j.output)) {
 			j.status = "completed";
 			j.stage = "done";
@@ -269,6 +281,7 @@ export async function readiness(providers: Registry) {
 				}),
 			),
 		);
+
 	return {
 		node: process.versions.node,
 		ffmpeg: spawnSync("ffmpeg", ["-version"]).status === 0,

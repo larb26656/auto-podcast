@@ -14,6 +14,7 @@ const exportedTypePadding = {
 	},
 	create(context) {
 		const source = context.sourceCode;
+
 		return {
 			ExportNamedDeclaration(node) {
 				if (
@@ -24,6 +25,7 @@ const exportedTypePadding = {
 					return;
 
 				const next = source.getTokenAfter(node, { includeComments: true });
+
 				if (!next || next.value === "}") return;
 
 				if (next.loc.start.line > node.loc.end.line + 1) return;
@@ -62,7 +64,14 @@ export default [
 			"@stylistic/padding-line-between-statements": [
 				"error",
 				{ blankLine: "always", prev: ["type", "interface", "if"], next: "*" },
+				{ blankLine: "always", prev: ["const", "let", "var"], next: "*" },
+				{
+					blankLine: "any",
+					prev: ["const", "let", "var"],
+					next: ["const", "let", "var"],
+				},
 			],
+			"@stylistic/lines-between-class-members": ["error", "always"],
 			"local/exported-type-padding": "error",
 		},
 	},

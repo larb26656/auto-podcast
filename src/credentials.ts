@@ -15,8 +15,10 @@ export class FileCredentialStore implements CredentialStore {
 			"credentials.json",
 		),
 	) {}
+
 	getApiKey(provider: string): string | undefined {
 		let text: string;
+
 		try {
 			text = fs.readFileSync(this.file, "utf8");
 		} catch (error) {
@@ -25,6 +27,7 @@ export class FileCredentialStore implements CredentialStore {
 			throw new Error("Cannot read credentials file");
 		}
 		let data: any;
+
 		try {
 			data = JSON.parse(text);
 		} catch {
@@ -34,6 +37,7 @@ export class FileCredentialStore implements CredentialStore {
 			throw new Error("Malformed credentials file");
 
 		const entry = data[provider];
+
 		if (entry === undefined) return undefined;
 
 		if (

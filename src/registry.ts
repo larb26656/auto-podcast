@@ -7,6 +7,7 @@ export async function closeRegistry(providers: Registry): Promise<void> {
 		[...instances].map(async (instance) => instance.close()),
 	);
 	const failures = results.filter((result) => result.status === "rejected");
+
 	if (failures.length)
 		throw new AggregateError(
 			failures.map((failure) => failure.reason),

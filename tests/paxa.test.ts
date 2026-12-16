@@ -23,6 +23,7 @@ const credentials = { getApiKey: () => "secret" };
 test("credentials distinguish missing and malformed without exposing contents", () => {
 	const file = path.join(temp(), "credentials.json"),
 		store = new FileCredentialStore(file);
+
 	expect(store.getApiKey("paxa")).toBeUndefined();
 	fs.writeFileSync(file, '{"paxa":{"apiKey":"secret"}}');
 	expect(store.getApiKey("paxa")).toBe("secret");
@@ -34,6 +35,7 @@ test("file cache hashes keys and exposes expired entries only on request", () =>
 	let now = 100;
 	const dir = temp(),
 		cache = new FileJsonCache(dir, () => now);
+
 	cache.set("../secret", { a: 1 }, 10);
 	expect(fs.readdirSync(dir)).toEqual([
 		expect.stringMatching(/^[a-f0-9]{64}\.json$/),
@@ -61,6 +63,7 @@ test("catalogue caches Flash v2 and falls back to validated stale data", async (
 	const provider = new PaxaProvider(credentials, cache, fetcher, (msg) =>
 		warnings.push(msg),
 	);
+
 	expect(await provider.voices()).toEqual([
 		{ id: "khanomkrok", name: "Khanom Krok" },
 	]);
@@ -75,6 +78,7 @@ test("catalogue caches Flash v2 and falls back to validated stale data", async (
 		new FileJsonCache(temp()),
 		fetcher,
 	);
+
 	await expect(empty.voices()).rejects.toThrow("catalogue unavailable");
 	cache.set("paxa:voices:paxa-tts-flash-v2", [null], 1);
 	await expect(provider.voices()).rejects.toThrow("catalogue unavailable");
@@ -82,6 +86,7 @@ test("catalogue caches Flash v2 and falls back to validated stale data", async (
 
 test("readiness distinguishes missing, invalid and network failure", async () => {
 	const cache = new FileJsonCache(temp());
+
 	expect(
 		(await new PaxaProvider({ getApiKey: () => undefined }, cache).readiness())
 			.message,
@@ -127,6 +132,7 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 		speed: 2,
 		seed: 2,
 	});
+
 	expect(result).toEqual(wav(Buffer.alloc(4)));
 	expect(JSON.parse(calls[0].body as string)).toMatchObject({
 		model: "paxa-tts-flash-v2",
@@ -164,6 +170,7 @@ test("mixed provider catalogues compile together", async () => {
 		wayu: new WayuProvider(),
 		paxa: provider,
 	});
+
 	expect(
 		compile(source, { catalogues }).entries.map(
 			(e) => e.type === "speech" && e.provider,

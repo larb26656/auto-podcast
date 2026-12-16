@@ -13,6 +13,7 @@ export function compileFile(
 ) {
 	return execute(command, registry, async ({ out, registry }) => {
 		const source = fs.readFileSync(file, "utf8");
+
 		return out(
 			compile(source, {
 				file,
@@ -42,6 +43,7 @@ export function renderFile(
 					assets: assets ? JSON.parse(fs.readFileSync(assets, "utf8")) : {},
 					created: Date.now(),
 				};
+
 			if (!["wav", "mp3"].includes(options.format ?? j.snapshot.export?.format))
 				throw new Error("format must be wav or mp3");
 
@@ -53,6 +55,7 @@ export function renderFile(
 
 			if (options.format) {
 				const format = options.format;
+
 				if (format !== "wav" && format !== "mp3")
 					throw new Error("format must be wav or mp3");
 

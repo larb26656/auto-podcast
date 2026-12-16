@@ -38,14 +38,17 @@ function queue(
 					generateOnly: generateOnly,
 					created: Date.now(),
 				};
+
 			store.add(j);
 			try {
 				const w = fork(process.argv[1], ["worker"], {
 					detached: true,
 					stdio: "ignore",
 				});
+
 				await new Promise<void>((resolve, reject) => {
 					let acknowledged = false;
+
 					w.once("message", () => {
 						acknowledged = true;
 						resolve();
@@ -94,6 +97,7 @@ export function status(
 ) {
 	return execute(command, registry, ({ store, out }) => {
 		const job = store.get(file);
+
 		if (!job) throw new Error("job not found");
 
 		return out(job);
@@ -110,6 +114,7 @@ export function cancel(
 ) {
 	return execute(command, registry, ({ store, out }) => {
 		const j = store.get(file);
+
 		if (!j) throw new Error("job not found");
 
 		store.cancel(j.id);

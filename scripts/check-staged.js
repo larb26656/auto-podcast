@@ -21,20 +21,26 @@ const excluded =
 const files = names.filter(
 	(name) => /\.(?:[cm]?[jt]sx?|json|jsonc)$/.test(name) && !excluded.test(name),
 );
+
 if (files.length) {
 	const temp = fs.mkdtempSync(path.join(os.tmpdir(), "biome-staged-"));
+
 	try {
 		const config = JSON.parse(fs.readFileSync("biome.json", "utf8"));
+
 		config.vcs = { enabled: false };
 		const configDir = path.join(temp, "config");
+
 		fs.mkdirSync(configDir);
 		fs.writeFileSync(
 			path.join(configDir, "biome.json"),
 			JSON.stringify(config),
 		);
 		const root = path.join(temp, "files");
+
 		for (const name of files) {
 			const target = path.join(root, name);
+
 			fs.mkdirSync(path.dirname(target), { recursive: true });
 			fs.writeFileSync(target, execFileSync("git", ["show", `:${name}`]));
 		}
@@ -49,6 +55,7 @@ if (files.length) {
 			],
 			{ stdio: "inherit" },
 		);
+
 		if (result.error) throw result.error;
 
 		if (result.status !== 0) process.exitCode = 1;
@@ -69,6 +76,7 @@ if (files.length) {
 					stdio: ["pipe", "inherit", "inherit"],
 				},
 			);
+
 			if (eslint.error) throw eslint.error;
 
 			if (eslint.status !== 0) process.exitCode = 1;

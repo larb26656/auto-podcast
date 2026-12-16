@@ -11,11 +11,13 @@ const speech = (text) => ({ text, voice: "f_young_clear", speed: 1, seed: 1 });
 
 test("concurrent requests receive their own audio", async () => {
 	const provider = new WayuProvider();
+
 	try {
 		const results = await Promise.all([
 			provider.synthesize(speech("first")),
 			provider.synthesize(speech("second")),
 		]);
+
 		assert.deepEqual(
 			results.map((audio) => audio.toString()),
 			["first", "second"],
@@ -27,6 +29,7 @@ test("concurrent requests receive their own audio", async () => {
 
 test("reports invalid protocol responses and does not reuse a corrupted subprocess", async () => {
 	const provider = new WayuProvider();
+
 	try {
 		await assert.rejects(
 			provider.synthesize(speech("malformed")),
@@ -43,6 +46,7 @@ test("reports invalid protocol responses and does not reuse a corrupted subproce
 
 test("reports a subprocess failure and preserves provider errors", async () => {
 	const provider = new WayuProvider();
+
 	try {
 		await assert.rejects(
 			provider.synthesize(speech("failure")),
@@ -65,6 +69,7 @@ test("close drains accepted work and rejects later work", async () => {
 	const provider = new WayuProvider();
 	const work = provider.synthesize(speech("first"));
 	const closing = provider.close();
+
 	await assert.rejects(provider.synthesize(speech("later")), /closed/);
 	assert.equal((await work).toString(), "first");
 	await closing;
@@ -75,8 +80,10 @@ test("reports startup failure and closes safely", {
 	timeout: 3000,
 }, async () => {
 	const old = process.env.WAYU_PYTHON;
+
 	process.env.WAYU_PYTHON = path.join(__dirname, "missing-python");
 	const provider = new WayuProvider();
+
 	try {
 		await assert.rejects(
 			provider.synthesize(speech("first")),
@@ -90,10 +97,12 @@ test("reports startup failure and closes safely", {
 
 test("readiness returns a promise and reports a missing Python executable", async () => {
 	const previous = process.env.WAYU_PYTHON;
+
 	process.env.WAYU_PYTHON = "/nonexistent/auto-podcast-python";
 	try {
 		const provider = new WayuProvider();
 		const result = await provider.readiness();
+
 		assert.equal(result.ready, false);
 		assert.match(result.message, /ENOENT/);
 		await provider.close();
