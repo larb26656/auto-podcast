@@ -163,7 +163,7 @@ Install the [generate-podcast skill](skills/generate-podcast/SKILL.md) in one of
 npx skills add larb26656/auto-podcast
 ```
 
-Choose your agent when prompted. For a private repository, Git must have access to it.
+Choose your agent when prompted.
 
 **Or copy it manually:** Copy the `skills/generate-podcast` folder into your agent's skills folder. For Codex, copy it to `${CODEX_HOME:-$HOME/.codex}/skills/generate-podcast`, then start a new session.
 
