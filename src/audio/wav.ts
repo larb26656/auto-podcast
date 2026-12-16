@@ -51,6 +51,7 @@ export function pcmData(audio: Buffer): Buffer {
 
 		offset = start + size + (size % 2);
 	}
+
 	if (!format || !data || data.length % 2) throw new Error("Invalid WAV asset");
 
 	return data;

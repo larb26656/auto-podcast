@@ -44,6 +44,7 @@ if (files.length) {
 			fs.mkdirSync(path.dirname(target), { recursive: true });
 			fs.writeFileSync(target, execFileSync("git", ["show", `:${name}`]));
 		}
+
 		const result = spawnSync(
 			process.execPath,
 			[

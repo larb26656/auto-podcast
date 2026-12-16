@@ -26,6 +26,7 @@ export class FileCredentialStore implements CredentialStore {
 
 			throw new Error("Cannot read credentials file");
 		}
+
 		let data: any;
 
 		try {
@@ -33,6 +34,7 @@ export class FileCredentialStore implements CredentialStore {
 		} catch {
 			throw new Error("Malformed credentials file");
 		}
+
 		if (!data || typeof data !== "object" || Array.isArray(data))
 			throw new Error("Malformed credentials file");
 

@@ -68,6 +68,7 @@ export async function collectCatalogues(
 			};
 		}
 	}
+
 	return result;
 }
 
@@ -107,6 +108,7 @@ export function compile(
 			...(settings?.file ? { file: settings.file } : {}),
 		});
 	}
+
 	const d: any = doc.toJS(),
 		add = (code: string, message: string, n?: any) =>
 			ds.push({
@@ -162,6 +164,7 @@ export function compile(
 
 		out[n] = { provider: s?.provider, voice: s?.voice, speed: s?.speed };
 	}
+
 	const list = d?.script ?? d?.entries;
 
 	if (!Array.isArray(list) || !list.length)
@@ -223,6 +226,7 @@ export function compile(
 			entries.push({ type: "silence", id: c.id, durationMs: c.durationMs });
 		} else add("TYPE", `unknown entry type at ${c?.id ?? ""}`, entryNode);
 	}
+
 	const f = settings?.format ?? d?.export?.format ?? "wav";
 
 	if (f !== "wav" && f !== "mp3") add("FORMAT", "format must be wav or mp3");

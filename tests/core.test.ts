@@ -32,6 +32,7 @@ function asTestRegistry(provider) {
 		},
 	};
 }
+
 test("compiles stable speech and silence entries", () => {
 	const t = c.compile(
 		"version: 1\nseed: 7\nspeakers:\n  a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript:\n  - {type: speech, id: hello, speaker: a, text: สวัสดี}\n  - {type: silence, id: pause, durationMs: 250}",
@@ -323,6 +324,7 @@ test("CLI submits a snapshot and completes asynchronously across processes", {
 
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
+
 	assert.equal(job.status, "completed");
 	assert.equal(job.snapshot.entries[0].type, "speech");
 	if (job.snapshot.entries[0].type !== "speech")
@@ -438,6 +440,7 @@ test("generation assets can be rendered separately and cleaned explicitly", {
 
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
+
 	assert.equal(job.status, "completed");
 	assert.equal(job.stage, "generated");
 	assert.equal(job.output, undefined);
@@ -705,6 +708,7 @@ test("registry versions isolate caches and resources close at shutdown", async (
 		await c.closeRegistry(providers);
 		assert.equal(job.status, "completed", job.error?.message);
 	}
+
 	assert.equal(calls, 2);
 	assert.equal(closed, 3);
 });
@@ -1266,6 +1270,7 @@ test("application registry keeps providers alive across jobs until shutdown", as
 		await c.runJob(store, job, asTestRegistry(providers));
 		assert.equal(job.status, "completed", job.error?.message);
 	}
+
 	assert.equal(created, 1);
 	assert.equal(closed, 0);
 	await c.closeRegistry(providers);

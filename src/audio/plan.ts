@@ -30,5 +30,6 @@ export function plan(t: Transcript, a: Record<string, Buffer>) {
 			at += ms;
 		}
 	}
+
 	return { entries, durationMs: at };
 }

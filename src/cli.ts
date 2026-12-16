@@ -24,6 +24,7 @@ function createProgram(app: Application) {
 			await handler(...args, providersRegistry);
 		};
 	}
+
 	function command(name: string, description: string, argument?: string) {
 		const sub = program
 			.command(name)
@@ -34,9 +35,11 @@ function createProgram(app: Application) {
 
 		return sub;
 	}
+
 	command("compile", "Compile a YAML dialogue", "<file>").action(
 		bind(compileFile),
 	);
+
 	for (const [name, description, handler] of [
 		["submit", "Queue a dialogue for rendering", submit],
 		["generate", "Queue speech generation", generate],
@@ -47,6 +50,7 @@ function createProgram(app: Application) {
 			.option("--overwrite", "replace an existing output")
 			.action(bind(handler));
 	}
+
 	command("render", "Render a compiled snapshot", "<file>")
 		.option("--assets <file>", "JSON map of speech assets")
 		.option("--format <format>", "output format (wav or mp3)")
@@ -87,6 +91,7 @@ export async function main(createRegistry = registry) {
 		if (!(error instanceof CommanderError && error.exitCode === 0))
 			workError = error;
 	}
+
 	let cleanupError: unknown;
 
 	try {
@@ -94,6 +99,7 @@ export async function main(createRegistry = registry) {
 	} catch (error) {
 		cleanupError = error;
 	}
+
 	if (workError || cleanupError) {
 		const e = workError as
 			| { diagnostics?: unknown[]; code?: string; message?: string }
@@ -118,4 +124,5 @@ export async function main(createRegistry = registry) {
 		process.exitCode = 2;
 	}
 }
+
 if (require.main === module) void main();

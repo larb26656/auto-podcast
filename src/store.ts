@@ -6,12 +6,14 @@ import { DatabaseSync } from "node:sqlite";
 import { Speech, Transcript } from "./compiler";
 import { key } from "./audio/cache";
 import { pcmData } from "./audio/wav";
+
 function root() {
 	return (
 		process.env.AUTO_PODCAST_DATA_DIR ||
 		path.join(os.homedir(), ".auto-podcast")
 	);
 }
+
 export type Job = {
 	id: string;
 	status: string;
@@ -140,6 +142,7 @@ export class Store {
 		const db = this.lockDb;
 
 		this.lockDb = undefined;
+
 		try {
 			db?.exec("ROLLBACK");
 		} finally {

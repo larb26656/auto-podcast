@@ -46,6 +46,7 @@ class DeterministicProvider {
 				Math.round(Math.sin(i / 12 + (h[i % h.length] / 255) * 6) * 1800),
 				i * 2,
 			);
+
 		if (log)
 			fs.appendFileSync(
 				log,

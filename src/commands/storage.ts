@@ -15,6 +15,7 @@ export function cache(_options: unknown, command: Command, registry: Registry) {
 		});
 	});
 }
+
 export function clean(_options: unknown, command: Command, registry: Registry) {
 	return execute(command, registry, ({ store, options, out }) => {
 		const fd = store.claim();

@@ -129,6 +129,7 @@ export class WayuProvider implements Provider {
 			);
 			throw this.protocolFailure;
 		}
+
 		if (
 			typeof result !== "object" ||
 			result === null ||

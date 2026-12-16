@@ -99,6 +99,7 @@ test("readiness returns a promise and reports a missing Python executable", asyn
 	const previous = process.env.WAYU_PYTHON;
 
 	process.env.WAYU_PYTHON = "/nonexistent/auto-podcast-python";
+
 	try {
 		const provider = new WayuProvider();
 		const result = await provider.readiness();

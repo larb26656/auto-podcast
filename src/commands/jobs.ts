@@ -40,6 +40,7 @@ function queue(
 				};
 
 			store.add(j);
+
 			try {
 				const w = fork(process.argv[1], ["worker"], {
 					detached: true,
@@ -73,6 +74,7 @@ function queue(
 		},
 	);
 }
+
 export function submit(
 	file: string,
 	_options: unknown,
@@ -81,6 +83,7 @@ export function submit(
 ) {
 	return queue(file, command, false, registry);
 }
+
 export function generate(
 	file: string,
 	_options: unknown,
@@ -89,6 +92,7 @@ export function generate(
 ) {
 	return queue(file, command, true, registry);
 }
+
 export function status(
 	file: string,
 	_options: unknown,
@@ -103,9 +107,11 @@ export function status(
 		return out(job);
 	});
 }
+
 export function list(_options: unknown, command: Command, registry: Registry) {
 	return execute(command, registry, ({ store, out }) => out(store.jobs));
 }
+
 export function cancel(
 	file: string,
 	_options: unknown,

@@ -12,6 +12,7 @@ import { WayuProvider } from "../src/providers/wayu";
 function temp() {
 	return fs.mkdtempSync(path.join(os.tmpdir(), "paxa-test-"));
 }
+
 const voiceData = {
 	voices: [
 		{ id: "khanomkrok", name: "Khanom Krok", model: "paxa-tts-flash-v2" },
