@@ -256,30 +256,7 @@ export function validateSnapshot(snapshot: Job["snapshot"]) {
 			);
 	}
 }
-export function readiness(providers: Registry) {
-	const states = Object.fromEntries(
-		Object.entries(providers).map(([name, provider]) => {
-			try {
-				const state = provider.readiness();
-				if (state instanceof Promise) {
-					void state.catch(() => {});
-					throw new Error("Asynchronous provider requires readinessAsync");
-				}
-
-				return [name, state];
-			} catch (error) {
-				return [name, { ready: false, message: String(error) }];
-			}
-		}),
-	);
-	return {
-		node: process.versions.node,
-		ffmpeg: spawnSync("ffmpeg", ["-version"]).status === 0,
-		providers: states,
-	};
-}
-
-export async function readinessAsync(providers: Registry) {
+export async function readiness(providers: Registry) {
 	const states: Record<string, { ready: boolean; message?: string }> =
 		Object.fromEntries(
 			await Promise.all(

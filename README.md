@@ -154,3 +154,12 @@ Paxa is an optional cloud speech provider. Create `~/.config/auto-podcast/creden
 Set a speaker's `provider: paxa` and `voice: khanomkrok` (or another listed voice). Wayu and Paxa speakers may appear in the same dialogue. YAML speed values from 0.5 to 1 map directly; values above 1 map to `1 + (speed - 1) / 2`, so 2 becomes 1.5. Paxa synthesis sends each clip's text, voice and settings to Paxa. Its public voice list is cached for 24 hours in the data directory and an expired list is used with a warning if refresh fails. Audio clips are cached locally as usual.
 
 Paxa does not accept the dialogue seed as a synthesis parameter; the same inputs may produce different audio on a cache miss. Preserve generated audio for reproducible output. The local cache and job records can contain dialogue and audio, so protect the data directory accordingly. See [Paxa's synthesis API](https://paxalabs.com/docs/api/text-to-speech) for current service and billing details.
+
+### Provider API compatibility
+
+Provider `voices()`, `readiness()`, `synthesize()` and `close()` return promises;
+`cacheIdentity` remains a synchronous string. Await `collectCatalogues(source,
+registry)` before calling the synchronous `compile(source, { catalogues })`.
+The former `compile` registry option, `collectCataloguesAsync`, and
+`readinessAsync` are replaced by `collectCatalogues` and async `readiness`.
+Callers implementing custom providers must update their methods accordingly.

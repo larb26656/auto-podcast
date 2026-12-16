@@ -2,7 +2,7 @@ import type { Registry } from "../registry";
 import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
-import { compile, collectCataloguesAsync, render } from "../core";
+import { compile, collectCatalogues, render } from "../core";
 import { execute } from "./context";
 
 export function compileFile(
@@ -16,7 +16,7 @@ export function compileFile(
 		return out(
 			compile(source, {
 				file,
-				catalogues: await collectCataloguesAsync(source, registry),
+				catalogues: await collectCatalogues(source, registry),
 			}),
 		);
 	});

@@ -42,41 +42,7 @@ export type Catalogues = Record<
 >;
 
 /** Collect only catalogues referenced by speakers. */
-export function collectCatalogues(
-	source: string,
-	providers: Registry,
-): Catalogues {
-	const result: Catalogues = Object.create(null);
-	const parsed: any = parseDocument(source).toJS();
-	for (const speaker of Object.values<any>(parsed?.speakers || {})) {
-		const name = speaker?.provider;
-		if (
-			typeof name !== "string" ||
-			Object.hasOwn(result, name) ||
-			!Object.hasOwn(providers, name)
-		)
-			continue;
-
-		try {
-			const voices = providers[name].voices();
-			if (voices instanceof Promise) {
-				void voices.catch(() => {});
-				throw new Error(
-					"Asynchronous provider requires collectCataloguesAsync",
-				);
-			}
-
-			result[name] = { voices };
-		} catch (error) {
-			result[name] = {
-				error: error instanceof Error ? error.message : String(error),
-			};
-		}
-	}
-	return result;
-}
-
-export async function collectCataloguesAsync(
+export async function collectCatalogues(
 	source: string,
 	providers: Registry,
 ): Promise<Catalogues> {
@@ -106,15 +72,13 @@ export function compile(
 	source: string,
 	settings: Partial<Transcript["export"]> & {
 		file?: string;
-		registry?: Registry;
-		catalogues?: Catalogues;
+		catalogues: Catalogues;
 	},
 ): Transcript {
-	if (!settings?.registry && !settings?.catalogues)
-		throw new TypeError("Provider catalogues or a registry are required");
+	if (!settings?.catalogues)
+		throw new TypeError("Provider catalogues are required");
 
-	const catalogues =
-		settings.catalogues ?? collectCatalogues(source, settings.registry!);
+	const catalogues = settings.catalogues;
 
 	const lc = new LineCounter();
 	const doc = parseDocument(source, { lineCounter: lc }),

@@ -5,7 +5,7 @@ const { closeRegistry } = require("../dist/registry");
 test("registry closes a shared instance once and reports cleanup failures", async () => {
 	let calls = 0;
 	const shared = {
-		close() {
+		async close() {
 			calls++;
 			throw new Error("close failed");
 		},
@@ -16,7 +16,7 @@ test("registry closes a shared instance once and reports cleanup failures", asyn
 			first: shared,
 			alias: shared,
 			other: {
-				close() {
+				async close() {
 					otherClosed = true;
 				},
 			},

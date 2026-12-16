@@ -1,9 +1,5 @@
 import path from "node:path";
-import {
-	spawn,
-	spawnSync,
-	ChildProcessWithoutNullStreams,
-} from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import readline from "node:readline";
 import type { Speech } from "../compiler";
 import type { Provider } from "./types";
@@ -27,25 +23,33 @@ export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
 
 export class WayuProvider implements Provider {
 	readonly cacheIdentity = `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`;
-	voices() {
+	async voices() {
 		return VOICES.map((id) => ({ id, name: id.replaceAll("_", " ") }));
 	}
-	readiness() {
+	async readiness() {
 		const python =
 			process.env.WAYU_PYTHON ||
 			path.resolve(__dirname, "../../.venv/bin/python");
-		const result = spawnSync(
-			python,
-			["-c", "import soundfile, huggingface_hub, wayu_tts"],
-			{ encoding: "utf8" },
-		);
-		return {
-			ready: result.status === 0,
-			message:
-				result.status === 0
-					? undefined
-					: result.stderr || result.error?.message,
-		};
+		return new Promise<{ ready: boolean; message?: string }>((resolve) => {
+			const child = spawn(python, [
+				"-c",
+				"import soundfile, huggingface_hub, wayu_tts",
+			]);
+			let stderr = "";
+			let error: Error | undefined;
+			child.stderr.on("data", (chunk) => {
+				stderr += chunk.toString();
+			});
+			child.on("error", (cause) => {
+				error = cause;
+			});
+			child.on("close", (status) =>
+				resolve({
+					ready: status === 0,
+					message: status === 0 ? undefined : stderr || error?.message,
+				}),
+			);
+		});
 	}
 
 	private child?: ChildProcessWithoutNullStreams;
