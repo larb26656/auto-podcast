@@ -1,6 +1,6 @@
 import type { Registry } from "../registry";
 import { Command } from "commander";
-import { readinessAsync } from "../core";
+import { readiness } from "../core";
 import { execute } from "./context";
 
 export function voices(
@@ -18,7 +18,7 @@ export function checkReadiness(
 	registry: Registry,
 ) {
 	return execute(command, registry, async ({ out, registry }) => {
-		const state = await readinessAsync(registry);
+		const state = await readiness(registry);
 		if (
 			!Object.values(state.providers).every((provider) => provider.ready) ||
 			!state.ffmpeg

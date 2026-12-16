@@ -5,17 +5,17 @@ const { closeRegistry, readiness } = require("../dist/core");
 test("readiness reports the composed Wayu status and voice catalogue", async () => {
 	const providers = await {
 		wayu: {
-			voices: () => [{ id: "custom-voice", name: "Custom voice" }],
+			voices: async () => [{ id: "custom-voice", name: "Custom voice" }],
 			cacheIdentity: "custom",
-			readiness: () => ({
+			readiness: async () => ({
 				ready: false,
 				message: "Custom provider is unavailable",
 			}),
-			...{ synthesize: async () => Buffer.alloc(0), close() {} },
+			...{ synthesize: async () => Buffer.alloc(0), async close() {} },
 		},
 	};
 	try {
-		const state = readiness(providers);
+		const state = await readiness(providers);
 		assert.equal(state.providers.wayu.ready, false);
 		assert.equal(
 			state.providers.wayu.message,

@@ -6,7 +6,7 @@ import { FileCredentialStore } from "../src/credentials";
 import { FileJsonCache } from "../src/json-cache";
 import { PaxaProvider, paxaSpeed } from "../src/providers/paxa";
 import { wav } from "../src/audio/wav";
-import { collectCataloguesAsync, compile } from "../src/compiler";
+import { collectCatalogues, compile } from "../src/compiler";
 import { WayuProvider } from "../src/providers/wayu";
 
 function temp() {
@@ -138,7 +138,7 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 		(calls[1].headers as Record<string, string>)["Idempotency-Key"],
 	);
 	expect([0.5, 1, 1.5, 2].map(paxaSpeed)).toEqual([0.5, 1, 1.25, 1.5]);
-	provider.close();
+	await provider.close();
 	await expect(
 		provider.synthesize({
 			type: "speech",
@@ -160,7 +160,7 @@ test("mixed provider catalogues compile together", async () => {
 		async () => Response.json(voiceData),
 	);
 	const source = `version: 1\nspeakers:\n  a: { provider: wayu, voice: f_mid_clear, speed: 1 }\n  b: { provider: paxa, voice: khanomkrok, speed: 1 }\nscript:\n  - { type: speech, id: a, speaker: a, text: hello }\n  - { type: speech, id: b, speaker: b, text: hello }\n`;
-	const catalogues = await collectCataloguesAsync(source, {
+	const catalogues = await collectCatalogues(source, {
 		wayu: new WayuProvider(),
 		paxa: provider,
 	});

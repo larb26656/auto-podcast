@@ -177,7 +177,7 @@ export class PaxaProvider implements Provider {
 		}
 		throw new Error("Paxa synthesis unavailable");
 	}
-	close() {
+	async close() {
 		this.closed = true;
 		for (const controller of this.controllers) controller.abort();
 	}

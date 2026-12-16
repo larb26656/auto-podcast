@@ -21,9 +21,9 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 	const gate = new Promise<void>((resolve) => (finish = resolve));
 	const providers = await {
 		fake: {
-			voices: () => [{ id: "v", name: "v" }],
+			voices: async () => [{ id: "v", name: "v" }],
 			cacheIdentity: "v1",
-			readiness: () => ({ ready: true }),
+			readiness: async () => ({ ready: true }),
 			...{
 				synthesize: async () => {
 					events.push("start");
@@ -32,7 +32,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 					events.push("finish");
 					return wav(Buffer.alloc(48));
 				},
-				close: () => {
+				close: async () => {
 					events.push("close");
 					assert.equal(new Store(dir).claim(), undefined);
 				},
@@ -42,7 +42,18 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 	const app = new Application(providers);
 	const snapshot = compile(
 		"version: 1\nspeakers:\n a: {provider: fake, voice: v, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: hello}]",
-		{ registry: providers },
+		{
+			catalogues: Object.fromEntries(
+				await Promise.all(
+					Object.entries(providers).map(
+						async ([name, provider]: [string, any]) => [
+							name,
+							{ voices: await provider.voices() },
+						],
+					),
+				),
+			),
+		},
 	);
 	for (const id of ["one", "two"])
 		store.add({
@@ -82,9 +93,9 @@ test("worker reuses one provider across jobs and closes it after both complete",
 	let created = 0;
 	const providers = await {
 		fake: {
-			voices: () => [{ id: "v", name: "v" }],
+			voices: async () => [{ id: "v", name: "v" }],
 			cacheIdentity: "v1",
-			readiness: () => ({ ready: true }),
+			readiness: async () => ({ ready: true }),
 			...(() => {
 				created++;
 				return {
@@ -92,7 +103,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 						events.push(entry.text);
 						return wav(Buffer.alloc(48));
 					},
-					close: () => events.push("close"),
+					close: async () => events.push("close"),
 				};
 			})(),
 		},
@@ -101,7 +112,18 @@ test("worker reuses one provider across jobs and closes it after both complete",
 	for (const text of ["first", "second"]) {
 		const snapshot = compile(
 			`version: 1\nspeakers:\n a: {provider: fake, voice: v, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: ${text}}]`,
-			{ registry: providers },
+			{
+				catalogues: Object.fromEntries(
+					await Promise.all(
+						Object.entries(providers).map(
+							async ([name, provider]: [string, any]) => [
+								name,
+								{ voices: await provider.voices() },
+							],
+						),
+					),
+				),
+			},
 		);
 		store.add({
 			id: text,
@@ -129,12 +151,12 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const events = [];
 	const definition = (name) => ({
-		voices: () => [],
+		voices: async () => [],
 		cacheIdentity: name,
-		readiness: () => ({ ready: true }),
+		readiness: async () => ({ ready: true }),
 		...{
 			synthesize: async () => Buffer.alloc(0),
-			close: () => {
+			close: async () => {
 				events.push(name);
 				throw new Error(name + " close failed");
 			},
@@ -200,9 +222,9 @@ test("worker keeps its lock and handles repeated signals while providers close",
 	});
 	const providers = await {
 		fake: {
-			voices: () => [],
+			voices: async () => [],
 			cacheIdentity: "v1",
-			readiness: () => ({ ready: true }),
+			readiness: async () => ({ ready: true }),
 			...{
 				synthesize: async () => Buffer.alloc(0),
 				close: async () => {

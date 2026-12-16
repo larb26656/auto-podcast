@@ -87,3 +87,18 @@ test("reports startup failure and closes safely", {
 		process.env.WAYU_PYTHON = old;
 	}
 });
+
+test("readiness returns a promise and reports a missing Python executable", async () => {
+	const previous = process.env.WAYU_PYTHON;
+	process.env.WAYU_PYTHON = "/nonexistent/auto-podcast-python";
+	try {
+		const provider = new WayuProvider();
+		const result = await provider.readiness();
+		assert.equal(result.ready, false);
+		assert.match(result.message, /ENOENT/);
+		await provider.close();
+	} finally {
+		if (previous === undefined) delete process.env.WAYU_PYTHON;
+		else process.env.WAYU_PYTHON = previous;
+	}
+});
