@@ -12,6 +12,7 @@ const { wav } = require("../dist/audio/wav");
 test("shutdown drains active work, leaves queued work, and closes the shared provider before releasing the lock", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-lifecycle-"));
 	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const store = new Store(dir);
 	const events = [];
@@ -55,6 +56,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 			),
 		},
 	);
+
 	for (const id of ["one", "two"])
 		store.add({
 			id,
@@ -65,6 +67,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 			created: Date.now(),
 		});
 	const running = worker({}, new Command(), app).finally(() => app.close());
+
 	try {
 		await active;
 		(process.listeners("SIGTERM").at(-1) as () => void)();
@@ -76,6 +79,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 		assert.equal(store.get("two").status, "queued");
 		const next = new Store(dir);
 		const token = next.claim();
+
 		assert.notEqual(token, undefined);
 		next.release(token);
 	} finally {
@@ -87,6 +91,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 test("worker reuses one provider across jobs and closes it after both complete", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-reuse-"));
 	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const store = new Store(dir);
 	const events = [];
@@ -109,6 +114,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 		},
 	};
 	const app = new Application(providers);
+
 	for (const text of ["first", "second"]) {
 		const snapshot = compile(
 			`version: 1\nspeakers:\n a: {provider: fake, voice: v, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: ${text}}]`,
@@ -125,6 +131,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 				),
 			},
 		);
+
 		store.add({
 			id: text,
 			status: "queued",
@@ -148,6 +155,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 test("worker reports work and all cleanup failures while releasing its lock", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-errors-"));
 	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	const events = [];
 	const definition = (name) => ({
@@ -166,6 +174,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		await { one: definition("one"), two: definition("two") },
 	);
 	const descriptor = Object.getOwnPropertyDescriptor(Store.prototype, "jobs");
+
 	Object.defineProperty(Store.prototype, "jobs", {
 		configurable: true,
 		get() {
@@ -176,6 +185,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		await assert.rejects(
 			(async () => {
 				let workError: unknown;
+
 				try {
 					await worker({}, new Command(), app);
 				} catch (error) {
@@ -201,6 +211,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 		assert.deepEqual(events, ["one", "two"]);
 		const next = new Store(dir);
 		const token = next.claim();
+
 		assert.notEqual(token, undefined);
 		next.release(token);
 	} finally {
@@ -212,6 +223,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 test("worker keeps its lock and handles repeated signals while providers close", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-close-signal-"));
 	const previous = process.env.AUTO_PODCAST_DATA_DIR;
+
 	process.env.AUTO_PODCAST_DATA_DIR = dir;
 	let finish: () => void, started: () => void;
 	const closing = new Promise<void>((resolve) => {
@@ -236,9 +248,11 @@ test("worker keeps its lock and handles repeated signals while providers close",
 		},
 	};
 	const app = new Application(providers);
+
 	try {
 		await worker({}, new Command(), app);
 		const shutdown = app.close();
+
 		await closing;
 		(process.listeners("SIGTERM").at(-1) as () => void)();
 		assert.equal(new Store(dir).claim(), undefined);
@@ -246,6 +260,7 @@ test("worker keeps its lock and handles repeated signals while providers close",
 		await assert.rejects(shutdown, /close failed/);
 		const next = new Store(dir);
 		const token = next.claim();
+
 		assert.notEqual(token, undefined);
 		next.release(token);
 	} finally {

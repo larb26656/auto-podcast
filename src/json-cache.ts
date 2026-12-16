@@ -17,18 +17,21 @@ export class FileJsonCache implements JsonCache {
 		private readonly dir: string,
 		private readonly now: () => number = Date.now,
 	) {}
+
 	private file(key: string) {
 		return path.join(
 			this.dir,
 			crypto.createHash("sha256").update(key).digest("hex") + ".json",
 		);
 	}
+
 	get(
 		key: string,
 		options?: { allowExpired?: boolean },
 	): CacheEntry | undefined {
 		try {
 			const entry = JSON.parse(fs.readFileSync(this.file(key), "utf8"));
+
 			if (
 				!entry ||
 				typeof entry !== "object" ||
@@ -50,6 +53,7 @@ export class FileJsonCache implements JsonCache {
 			throw error;
 		}
 	}
+
 	set(key: string, value: unknown, ttlMs: number): void {
 		if (!Number.isFinite(ttlMs) || ttlMs < 0)
 			throw new Error("Invalid cache TTL");
@@ -57,6 +61,7 @@ export class FileJsonCache implements JsonCache {
 		fs.mkdirSync(this.dir, { recursive: true });
 		const file = this.file(key),
 			temp = file + "." + crypto.randomUUID() + ".tmp";
+
 		try {
 			fs.writeFileSync(
 				temp,

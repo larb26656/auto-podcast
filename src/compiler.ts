@@ -36,6 +36,7 @@ export type Diagnostic = {
 };
 
 const int = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v);
+
 export type Catalogues = Record<
 	string,
 	{ voices: Voice[] } | { error: string }
@@ -48,8 +49,10 @@ export async function collectCatalogues(
 ): Promise<Catalogues> {
 	const result: Catalogues = Object.create(null);
 	const parsed: any = parseDocument(source).toJS();
+
 	for (const speaker of Object.values<any>(parsed?.speakers || {})) {
 		const name = speaker?.provider;
+
 		if (
 			typeof name !== "string" ||
 			Object.hasOwn(result, name) ||
@@ -85,14 +88,18 @@ export function compile(
 		ds: Diagnostic[] = [];
 	const at = (n: any) => {
 		const p = n?.range?.[0];
+
 		if (typeof p !== "number" || !lc) return {};
 
 		const x = lc.linePos(p);
+
 		return { line: x.line, column: x.col };
 	};
+
 	for (const e of doc.errors) {
 		const p = (e as any).pos?.[0],
 			x = typeof p === "number" && lc ? lc.linePos(p) : undefined;
+
 		ds.push({
 			code: "YAML_SYNTAX",
 			message: e.message,
@@ -108,13 +115,16 @@ export function compile(
 				...at(n),
 				...(settings?.file ? { file: settings.file } : {}),
 			});
+
 	if (d?.version !== 1)
 		add("SCHEMA_VERSION", "version must be 1", doc.get("version", true));
 
 	const seed = d?.seed ?? 0;
+
 	if (!int(seed)) add("SEED", "seed must be an integer", doc.get("seed", true));
 
 	const speakers = d?.speakers;
+
 	if (
 		!speakers ||
 		typeof speakers !== "object" ||
@@ -125,11 +135,13 @@ export function compile(
 
 	const out: any = Object.create(null);
 	const providers = catalogues;
+
 	for (const [n, s] of Object.entries<any>(speakers || {})) {
 		const speakerNode = doc.getIn(["speakers", n], true);
 		const provider = Object.hasOwn(providers, s?.provider)
 			? providers[s.provider]
 			: undefined;
+
 		if (!provider) add("PROVIDER", `unknown provider for ${n}`, speakerNode);
 		else if ("error" in provider)
 			add(
@@ -151,16 +163,19 @@ export function compile(
 		out[n] = { provider: s?.provider, voice: s?.voice, speed: s?.speed };
 	}
 	const list = d?.script ?? d?.entries;
+
 	if (!Array.isArray(list) || !list.length)
 		add("SCRIPT", "script must be a non-empty list");
 
 	const ids = new Set<string>(),
 		entries: Entry[] = [];
+
 	for (const [index, c] of (Array.isArray(list) ? list : []).entries()) {
 		const entryNode = doc.getIn(
 			[d?.script ? "script" : "entries", index],
 			true,
 		);
+
 		if (!c || typeof c.id !== "string" || !c.id || ids.has(c.id))
 			add(
 				"ID",
@@ -186,6 +201,7 @@ export function compile(
 						.update(`${seed}:${c.id}`)
 						.digest()
 						.readUInt32BE(0);
+
 			entries.push({
 				type: "speech",
 				id: c.id,
@@ -208,10 +224,12 @@ export function compile(
 		} else add("TYPE", `unknown entry type at ${c?.id ?? ""}`, entryNode);
 	}
 	const f = settings?.format ?? d?.export?.format ?? "wav";
+
 	if (f !== "wav" && f !== "mp3") add("FORMAT", "format must be wav or mp3");
 
 	const destination = settings?.destination ?? d?.export?.destination;
 	const overwrite = settings?.overwrite ?? d?.export?.overwrite ?? false;
+
 	if (
 		destination !== undefined &&
 		(typeof destination !== "string" || !destination.trim())

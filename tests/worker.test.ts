@@ -22,6 +22,7 @@ function invoke(args, env) {
 			const child = spawn(process.execPath, [cli, ...args, "--json"], { env });
 			let stdout = "",
 				stderr = "";
+
 			child.stdout.on("data", (chunk) => (stdout += chunk));
 			child.stderr.on("data", (chunk) => (stderr += chunk));
 			child.on("error", reject);
@@ -31,8 +32,10 @@ function invoke(args, env) {
 }
 async function until(read, predicate, timeout = 15000) {
 	const end = Date.now() + timeout;
+
 	while (Date.now() < end) {
 		const value = read();
+
 		if (predicate(value)) return value;
 
 		await new Promise((resolve) => setTimeout(resolve, 30));
@@ -66,11 +69,13 @@ test("killed worker recovers the interrupted job and retains completed cache", {
 		snapshot: snapshot(),
 		created: Date.now(),
 	};
+
 	store.add(job);
 	const worker = spawn(process.execPath, [cli, "worker"], {
 		env,
 		stdio: "ignore",
 	});
+
 	try {
 		const partial = await until(
 			() => store.get(job.id),
@@ -80,13 +85,17 @@ test("killed worker recovers the interrupted job and retains completed cache", {
 				j.progress.current === "second",
 		);
 		const first = partial.assets.first;
+
 		assert.ok(fs.existsSync(first));
 		const firstBytes = fs.readFileSync(first);
+
 		worker.kill("SIGKILL");
 		await new Promise((resolve) => worker.once("close", resolve));
 		const restart = await invoke(["worker"], env);
+
 		assert.equal(restart.code, 0, restart.stderr);
 		const recovered = store.get(job.id);
+
 		assert.equal(recovered.status, "completed");
 		assert.equal(recovered.progress.completed, 2);
 		assert.deepEqual(fs.readFileSync(first), firstBytes);
@@ -95,6 +104,7 @@ test("killed worker recovers the interrupted job and retains completed cache", {
 			.trim()
 			.split("\n")
 			.map(JSON.parse);
+
 		assert.equal(
 			events.filter((e) => e.event === "start" && e.id === "first").length,
 			1,
@@ -121,6 +131,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 	};
 	const files = Array.from({ length: 12 }, (_, i) => {
 		const file = path.join(dir, `${i}.yml`);
+
 		fs.writeFileSync(
 			file,
 			`version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: job${i}}]`,
@@ -130,6 +141,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 	const submissions = await Promise.all(
 		files.map((file) => invoke(["submit", file], env)),
 	);
+
 	for (const result of submissions)
 		assert.equal(result.code, 0, result.stderr || result.stdout);
 	const store = new Store(dir);
@@ -146,6 +158,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 		.split("\n")
 		.map(JSON.parse);
 	let active = 0;
+
 	for (const event of events) {
 		active += event.event === "start" ? 1 : -1;
 		assert.ok(active >= 0 && active <= 1, "synthesis must not overlap");
@@ -169,12 +182,14 @@ test("provider process dies with its worker on Linux", {
 		cwd: path.resolve(__dirname, ".."),
 		stdio: "ignore",
 	});
+
 	try {
 		const pid = await until(
 			() =>
 				fs.existsSync(marker) ? Number(fs.readFileSync(marker, "utf8")) : 0,
 			Boolean,
 		);
+
 		parent.kill("SIGKILL");
 		await new Promise((resolve) => parent.once("close", resolve));
 		await until(
@@ -198,11 +213,13 @@ test("failed worker initialization reports the saved job ID", {
 }, async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wayu-startup-"));
 	const preload = path.join(dir, "fail-worker.cjs");
+
 	fs.writeFileSync(
 		preload,
 		'if (process.argv[2] === "worker") process.exit(70);',
 	);
 	const source = path.join(dir, "script.yml");
+
 	fs.writeFileSync(
 		source,
 		"version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: hello}]",
@@ -213,11 +230,14 @@ test("failed worker initialization reports the saved job ID", {
 		NODE_OPTIONS: `--require=${preload}`,
 	};
 	const result = await invoke(["submit", source], env);
+
 	assert.notEqual(result.code, 0);
 	const response = JSON.parse(result.stdout);
+
 	assert.ok(response.jobId);
 	assert.match(response.error.message, /worker failed to start/);
 	const job = new Store(dir).get(response.jobId);
+
 	assert.equal(job.status, "queued");
 	assert.equal(job.error.stage, "startup");
 });
@@ -241,8 +261,10 @@ test("queued cancellation is persisted without starting synthesis", {
 		snapshot: snapshot(),
 		created: Date.now(),
 	};
+
 	store.add(job);
 	const cancelled = await invoke(["cancel", job.id], env);
+
 	assert.equal(cancelled.code, 0);
 	assert.equal((await invoke(["worker"], env)).code, 0);
 	assert.equal(store.get(job.id).status, "cancelled");

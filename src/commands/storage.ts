@@ -8,6 +8,7 @@ export function cache(_options: unknown, command: Command, registry: Registry) {
 	return execute(command, registry, ({ store, out }) => {
 		const dir = path.join(store.dir, "cache");
 		const files = fs.readdirSync(dir);
+
 		return out({
 			files: files.length,
 			bytes: files.reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0),
@@ -17,6 +18,7 @@ export function cache(_options: unknown, command: Command, registry: Registry) {
 export function clean(_options: unknown, command: Command, registry: Registry) {
 	return execute(command, registry, ({ store, options, out }) => {
 		const fd = store.claim();
+
 		if (fd === undefined)
 			throw new Error("Cannot clean while a worker is active");
 

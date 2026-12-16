@@ -11,6 +11,7 @@ import { Application, registry } from "./application";
 function createProgram(app: Application) {
 	const providersRegistry = app.providers;
 	const program = new Command();
+
 	program
 		.name("auto-podcast")
 		.description("Compile dialogue and produce local audio")
@@ -28,6 +29,7 @@ function createProgram(app: Application) {
 			.command(name)
 			.description(description)
 			.option("--json", "output compact JSON");
+
 		if (argument) sub.argument(argument);
 
 		return sub;
@@ -75,15 +77,18 @@ function createProgram(app: Application) {
 export async function main(createRegistry = registry) {
 	let workError: unknown;
 	let app: Application | undefined;
+
 	try {
 		app = new Application(await createRegistry());
 		const program = createProgram(app);
+
 		await program.parseAsync(process.argv);
 	} catch (error) {
 		if (!(error instanceof CommanderError && error.exitCode === 0))
 			workError = error;
 	}
 	let cleanupError: unknown;
+
 	try {
 		if (app) await app.close();
 	} catch (error) {
@@ -101,6 +106,7 @@ export async function main(createRegistry = registry) {
 					},
 				]
 			: [];
+
 		if (cleanupError)
 			diagnostics.push({ code: "CLEANUP", message: String(cleanupError) });
 

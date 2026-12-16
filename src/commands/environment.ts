@@ -19,6 +19,7 @@ export function checkReadiness(
 ) {
 	return execute(command, registry, async ({ out, registry }) => {
 		const state = await readiness(registry);
+
 		if (
 			!Object.values(state.providers).every((provider) => provider.ready) ||
 			!state.ffmpeg
@@ -37,6 +38,7 @@ export function providers(
 ) {
 	return execute(command, registry, async ({ out, registry }) => {
 		const available = registry;
+
 		if (!name) return out({ providers: Object.keys(available) });
 
 		if (!Object.hasOwn(available, name))

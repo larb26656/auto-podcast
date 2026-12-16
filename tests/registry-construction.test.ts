@@ -11,6 +11,7 @@ test("registry closes a shared instance once and reports cleanup failures", asyn
 		},
 	};
 	let otherClosed = false;
+
 	await assert.rejects(
 		closeRegistry({
 			first: shared,

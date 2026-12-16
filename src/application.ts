@@ -10,12 +10,16 @@ import type { Registry } from "./registry";
 /** Owns providers and resources that must outlive their shutdown. */
 export class Application {
 	private finalizers: (() => void | Promise<void>)[] = [];
+
 	constructor(public readonly providers: Registry) {}
+
 	afterProvidersClose(finalizer: () => void | Promise<void>) {
 		this.finalizers.push(finalizer);
 	}
+
 	async close() {
 		const errors: unknown[] = [];
+
 		try {
 			await closeRegistry(this.providers);
 		} catch (error) {
@@ -40,6 +44,7 @@ export class Application {
 /** The application root selects and owns its available providers. */
 export async function registry(): Promise<Registry> {
 	const providers: Registry = Object.create(null);
+
 	try {
 		providers.wayu = new WayuProvider();
 		providers.paxa = new PaxaProvider(

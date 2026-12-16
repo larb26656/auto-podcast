@@ -23,13 +23,16 @@ export const PROVIDER_REVISION = "07ab898d516649313926f0b843b809a962f993ad";
 
 export class WayuProvider implements Provider {
 	readonly cacheIdentity = `wayu:${MODEL_REVISION}:${PROVIDER_REVISION}`;
+
 	async voices() {
 		return VOICES.map((id) => ({ id, name: id.replaceAll("_", " ") }));
 	}
+
 	async readiness() {
 		const python =
 			process.env.WAYU_PYTHON ||
 			path.resolve(__dirname, "../../.venv/bin/python");
+
 		return new Promise<{ ready: boolean; message?: string }>((resolve) => {
 			const child = spawn(python, [
 				"-c",
@@ -37,6 +40,7 @@ export class WayuProvider implements Provider {
 			]);
 			let stderr = "";
 			let error: Error | undefined;
+
 			child.stderr.on("data", (chunk) => {
 				stderr += chunk.toString();
 			});
@@ -53,12 +57,19 @@ export class WayuProvider implements Provider {
 	}
 
 	private child?: ChildProcessWithoutNullStreams;
+
 	private lines?: AsyncIterator<string>;
+
 	private childClosed?: Promise<void>;
+
 	private errors = "";
+
 	private pending: Promise<void> = Promise.resolve();
+
 	private closing?: Promise<void>;
+
 	private closed = false;
+
 	private protocolFailure?: Error;
 
 	synthesize(c: Speech): Promise<Buffer> {
@@ -66,6 +77,7 @@ export class WayuProvider implements Provider {
 			return Promise.reject(new Error("Wayu provider is closed"));
 
 		const result = this.pending.then(() => this.synthesizeOne(c));
+
 		this.pending = result.then(
 			() => undefined,
 			() => undefined,
@@ -81,6 +93,7 @@ export class WayuProvider implements Provider {
 			const python =
 				process.env.WAYU_PYTHON ||
 				path.resolve(__dirname, "../../.venv/bin/python");
+
 			this.child = spawn(python, [script], {
 				env: { ...process.env, WAYU_PARENT_PID: String(process.pid) },
 			});
@@ -103,9 +116,11 @@ export class WayuProvider implements Provider {
 
 		this.child.stdin.write(JSON.stringify(c) + "\n");
 		const response = await this.lines!.next();
+
 		if (response.done) throw new Error(`Wayu provider exited: ${this.errors}`);
 
 		let result: unknown;
+
 		try {
 			result = JSON.parse(response.value);
 		} catch {
@@ -143,12 +158,14 @@ export class WayuProvider implements Provider {
 
 		return Buffer.from(result.audio, "base64");
 	}
+
 	close(): Promise<void> {
 		if (this.closing) return this.closing;
 
 		this.closed = true;
 		this.closing = this.pending.then(async () => {
 			const child = this.child;
+
 			if (!child) return;
 
 			child.stdin.end();
