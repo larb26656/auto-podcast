@@ -8,9 +8,25 @@ export function voices(
 	command: Command,
 	registry: Registry,
 ) {
-	return execute(command, registry, async ({ out, registry }) =>
-		out({ voices: (await registry.wayu.voices()).map((voice) => voice.id) }),
-	);
+	return execute(command, registry, async ({ out, registry }) => {
+		const results = await Promise.all(
+			Object.entries(registry).map(async ([provider, instance]) => {
+				try {
+					return { provider, voices: await instance.voices() };
+				} catch (error) {
+					return {
+						provider,
+						voices: [],
+						error: error instanceof Error ? error.message : String(error),
+					};
+				}
+			}),
+		);
+
+		if (results.some((result) => "error" in result)) process.exitCode = 1;
+
+		return out({ providers: results });
+	});
 }
 
 export function checkReadiness(

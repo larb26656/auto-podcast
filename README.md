@@ -188,7 +188,7 @@ npm run lint
 npm run format:check
 ```
 
-Use `npm run cli -- <command>` to build and run from the checkout. Set `WAYU_SMOKE=1` for the real model synthesis and voice catalogue checks. Run `npm run hooks:install` to install the pre-commit hook; check any existing custom Git hooks first.
+Use `npm run dev -- <command>` to run the CLI directly from TypeScript without building (for example, `npm run dev -- voices`). Use `npm run cli -- <command>` to build and run from the checkout. Set `WAYU_SMOKE=1` for the real model synthesis and voice catalogue checks. Run `npm run hooks:install` to install the pre-commit hook; check any existing custom Git hooks first.
 
 ## License
 

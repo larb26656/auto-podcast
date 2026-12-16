@@ -55,10 +55,25 @@ test("compile and job management accept parsed options and retain JSON output", 
 
 	assert.equal(compiled.status, 0, compiled.stdout);
 	assert.equal(JSON.parse(compiled.stdout).entries[0].id, "clip");
-	const voices = run("--json", "voices");
+	const voices = spawnSync(
+		process.execPath,
+		[path.resolve(__dirname, "fixtures/cli.js"), "--json", "voices"],
+		{ env, encoding: "utf8" },
+	);
 
 	assert.equal(voices.status, 0);
-	assert.ok(JSON.parse(voices.stdout).voices.includes("f_young_clear"));
+	const catalogues = JSON.parse(voices.stdout).providers;
+
+	assert.ok(
+		catalogues
+			.find((item) => item.provider === "wayu")
+			.voices.some((voice) => voice.id === "f_young_clear"),
+	);
+	assert.equal(
+		catalogues.find((item) => item.provider === "deterministic-test").voices[0]
+			.id,
+		"test",
+	);
 	assert.deepEqual(JSON.parse(run("list", "--json").stdout), []);
 	assert.equal(JSON.parse(run("cache", "--json").stdout).files, 0);
 	assert.equal(
