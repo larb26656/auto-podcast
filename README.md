@@ -155,9 +155,19 @@ CLI `--format` and `--output` override YAML settings; `--overwrite` enables repl
 
 ## Use with an AI agent
 
-The reusable skill is in [skills/generate-podcast](skills/generate-podcast/SKILL.md). Install it using your agent host's skill mechanism. For Codex, copy or symlink that directory to `${CODEX_HOME:-$HOME/.codex}/skills/generate-podcast`, then start a new session.
+Install the [generate-podcast skill](skills/generate-podcast/SKILL.md) in one of two ways:
 
-The CLI and its dependencies must be installed on the machine that runs the agent. Installing the skill does not install the CLI or transfer files between machines.
+**With [Skills CLI](https://skills.sh/):**
+
+```sh
+npx skills add larb26656/auto-podcast
+```
+
+Choose your agent when prompted.
+
+**Or copy it manually:** Copy the `skills/generate-podcast` folder into your agent's skills folder. For Codex, copy it to `${CODEX_HOME:-$HOME/.codex}/skills/generate-podcast`, then start a new session.
+
+Install the CLI and its dependencies on the machine where the agent runs. Installing the skill alone does not install the CLI or transfer files between machines.
 
 ## Troubleshooting
 
