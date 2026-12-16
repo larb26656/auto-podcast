@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { wav, pcmData } from "./audio/wav";
 import { plan } from "./audio/plan";
 import { Store, Job } from "./store";
+
 function requireRegistry(providers: Registry): void {
 	if (
 		!providers ||
@@ -12,6 +13,7 @@ function requireRegistry(providers: Registry): void {
 	)
 		throw new TypeError("A provider registry is required");
 }
+
 export async function generate(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
 	validateSnapshot(j.snapshot);
@@ -50,6 +52,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 					);
 				}
 			}
+
 			if (failures.length)
 				throw new Error(`Provider readiness failed: ${failures.join("; ")}`);
 		}
@@ -85,6 +88,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			j.progress.completed++;
 			s.update(j);
 		}
+
 		delete j.progress.current;
 		if (s.get(j.id)?.cancel) j.status = "cancelled";
 
@@ -122,6 +126,7 @@ export async function render(s: Store, j: Job, providers: Registry) {
 			a[entry.id] = Buffer.from(asset, "base64");
 		}
 	}
+
 	j.stage = "render";
 	s.update(j);
 	j.plan = plan(j.snapshot, a);
@@ -199,6 +204,7 @@ export async function render(s: Store, j: Job, providers: Registry) {
 	s.update(j);
 	return j;
 }
+
 function filesEqual(first: string, second: string): boolean {
 	try {
 		return fs.readFileSync(first).equals(fs.readFileSync(second));
@@ -206,6 +212,7 @@ function filesEqual(first: string, second: string): boolean {
 		return false;
 	}
 }
+
 export async function runJob(s: Store, j: Job, providers: Registry) {
 	requireRegistry(providers);
 	if (
@@ -237,6 +244,7 @@ export async function runJob(s: Store, j: Job, providers: Registry) {
 	j.status = "running";
 	delete j.error;
 	s.update(j);
+
 	try {
 		await generate(s, j, providers);
 		if (j.status !== "cancelled") {
@@ -251,6 +259,7 @@ export async function runJob(s: Store, j: Job, providers: Registry) {
 		s.update(j);
 	}
 }
+
 export function validateSnapshot(snapshot: Job["snapshot"]) {
 	for (const entry of snapshot.entries) {
 		if (
@@ -261,6 +270,7 @@ export function validateSnapshot(snapshot: Job["snapshot"]) {
 				`Snapshot speech ${entry.id} is missing a provider; recompile the dialogue`,
 			);
 	}
+
 	for (const [name, speaker] of Object.entries(snapshot.speakers || {})) {
 		if (typeof speaker.provider !== "string" || !speaker.provider)
 			throw new Error(
@@ -268,6 +278,7 @@ export function validateSnapshot(snapshot: Job["snapshot"]) {
 			);
 	}
 }
+
 export async function readiness(providers: Registry) {
 	const states: Record<string, { ready: boolean; message?: string }> =
 		Object.fromEntries(

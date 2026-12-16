@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 
+import { ESLint } from "eslint";
 import { test } from "vitest";
 const assert = require("node:assert/strict");
 
@@ -29,6 +30,7 @@ test("requires padding after types, interfaces, exported declarations, and if/el
 		"if (a) { b(); } else { c(); }\nd();\n",
 	])
 		assert.equal(lint(source).status, 1, source);
+
 	for (const source of [
 		"type T = string;\n\nconst a = 1;\n",
 		"interface I {}\n\nconst a = 1;\n",
@@ -89,6 +91,47 @@ test("spacing errors can be fixed automatically", { timeout: 30000 }, () => {
 	assert.equal(lint(output).status, 0);
 });
 
+test("pads functions, loops, and complete try statements on both sides", async () => {
+	const checker = new ESLint();
+	const fixer = new ESLint({ fix: true });
+	const check = async (source: string) =>
+		(await checker.lintText(source, { filePath: "example.ts" }))[0];
+
+	for (const statement of [
+		"function f() {}",
+		"async function f() {}",
+		"export function f() {}",
+		"export default async function f() {}",
+		"for (;;) {}",
+		"for (const x of xs) {}",
+		"for (const x in xs) {}",
+		"while (ok) {}",
+		"do {} while (ok);",
+		"try {} catch (e) {} finally {}",
+		"try {} finally {}",
+	]) {
+		const bad = `before();\n${statement}\nafter();\n`;
+		const good = `before();\n\n${statement}\n\nafter();\n`;
+
+		assert.ok((await check(bad)).errorCount, bad);
+		assert.equal((await check(good)).errorCount, 0, good);
+		const fixed = (await fixer.lintText(bad, { filePath: "example.ts" }))[0];
+
+		assert.equal(fixed.errorCount, 0);
+		assert.equal(fixed.output, good);
+	}
+
+	for (const source of [
+		"function f() {}\n",
+		"export async function f() {}\n",
+		"function outer() {\nfor (;;) {}\n}\n",
+		"function outer() {\ntry {} catch (e) {} finally {}\n}\n",
+		"first();\nsecond();\n",
+		"export const a = 1;\nexport const b = 2;\n",
+	])
+		assert.equal((await check(source)).errorCount, 0, source);
+});
+
 test("staged check rejects invalid index content and accepts corrected content", {
 	timeout: 30000,
 }, () => {
@@ -102,15 +145,17 @@ test("staged check rejects invalid index content and accepts corrected content",
 
 	try {
 		assert.equal(run("git", ["init", "-q"]).status, 0);
+
 		for (const file of ["biome.json", "eslint.config.mjs"])
 			fs.copyFileSync(path.join(root, file), path.join(temp, file));
+
 		fs.symlinkSync(
 			path.join(root, "node_modules"),
 			path.join(temp, "node_modules"),
 		);
 		const file = path.join(temp, "example.ts");
-		const bad = "const entry = 1;\nif (entry) console.log(entry);\n";
-		const good = "const entry = 1;\n\nif (entry) console.log(entry);\n";
+		const bad = "run();\nwhile (ready) {}\n";
+		const good = "run();\n\nwhile (ready) {}\n";
 
 		fs.writeFileSync(file, bad);
 		assert.equal(run("git", ["add", "example.ts"]).status, 0);

@@ -41,6 +41,7 @@ export async function worker(
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			fd = store.claim();
 		}
+
 		if (fd === undefined && !stopping) {
 			out({ error: "worker already active", code: "WORKER_LOCKED" });
 			process.exitCode = 1;

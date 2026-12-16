@@ -23,9 +23,11 @@ function validVoices(value: unknown): value is Voice[] {
 		)
 	);
 }
+
 export function paxaSpeed(speed: number): number {
 	return speed <= 1 ? speed : 1 + (speed - 1) / 2;
 }
+
 export class PaxaProvider implements Provider {
 	readonly cacheIdentity = `paxa:${MODEL}:wav:24000:mono:pcm16:speed-v1`;
 
@@ -112,6 +114,7 @@ export class PaxaProvider implements Provider {
 		} catch (error) {
 			return { ready: false, message: (error as Error).message };
 		}
+
 		if (!key) return { ready: false, message: "Paxa credentials missing" };
 
 		try {
@@ -175,6 +178,7 @@ export class PaxaProvider implements Provider {
 
 				throw new Error("Paxa synthesis unavailable (network or timeout)");
 			}
+
 			if (!response.ok) {
 				if (attempt === 0 && [429, 500, 503].includes(response.status)) {
 					const retry = Number(response.headers.get("retry-after"));
@@ -198,11 +202,13 @@ export class PaxaProvider implements Provider {
 			pcmData(audio);
 			return audio;
 		}
+
 		throw new Error("Paxa synthesis unavailable");
 	}
 
 	async close() {
 		this.closed = true;
+
 		for (const controller of this.controllers) controller.abort();
 	}
 }

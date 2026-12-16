@@ -66,6 +66,7 @@ test("shutdown drains active work, leaves queued work, and closes the shared pro
 			snapshot,
 			created: Date.now(),
 		});
+
 	const running = worker({}, new Command(), app).finally(() => app.close());
 
 	try {
@@ -141,6 +142,7 @@ test("worker reuses one provider across jobs and closes it after both complete",
 			created: Date.now(),
 		});
 	}
+
 	try {
 		await worker({}, new Command(), app);
 		await app.close();
@@ -181,6 +183,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 			throw new Error("work failed");
 		},
 	});
+
 	try {
 		await assert.rejects(
 			(async () => {
@@ -191,6 +194,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 				} catch (error) {
 					workError = error;
 				}
+
 				try {
 					await app.close();
 				} catch (error) {
@@ -199,6 +203,7 @@ test("worker reports work and all cleanup failures while releasing its lock", as
 						`${workError}; ${error}`,
 					);
 				}
+
 				if (workError) throw workError;
 			})(),
 			(error) => {

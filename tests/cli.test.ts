@@ -92,6 +92,7 @@ test("command handlers preserve diagnostic errors and clean options", () => {
 				args[0] === "clean" ? /Specify --cache or --jobs/ : /job not found/,
 			);
 		}
+
 		const snapshot = path.join(dir, "snapshot.json");
 
 		fs.writeFileSync(snapshot, JSON.stringify({ export: { format: "ogg" } }));

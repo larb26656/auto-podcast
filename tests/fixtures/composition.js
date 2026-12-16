@@ -13,6 +13,7 @@ function definitions() {
 	test.cacheIdentity = "deterministic-test-v1";
 	return { wayu, "deterministic-test": test };
 }
+
 module.exports = {
 	definitions,
 	registry: async () => definitions(),

@@ -30,6 +30,7 @@ function invoke(args, env) {
 		},
 	);
 }
+
 async function until(read, predicate, timeout = 15000) {
 	const end = Date.now() + timeout;
 
@@ -40,8 +41,10 @@ async function until(read, predicate, timeout = 15000) {
 
 		await new Promise((resolve) => setTimeout(resolve, 30));
 	}
+
 	throw new Error("Timed out waiting for worker");
 }
+
 function snapshot(text = "hello") {
 	return compile(
 		`version: 1\nspeakers:\n a: {provider: wayu, voice: f_young_clear, speed: 1}\nscript: [{type: speech, id: first, speaker: a, text: ${text}}, {type: speech, id: second, speaker: a, text: second}]`,
@@ -144,6 +147,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 
 	for (const result of submissions)
 		assert.equal(result.code, 0, result.stderr || result.stdout);
+
 	const store = new Store(dir);
 	const jobs = await until(
 		() => store.jobs,
@@ -163,6 +167,7 @@ test("concurrent submissions preserve FIFO and one active synthesis", {
 		active += event.event === "start" ? 1 : -1;
 		assert.ok(active >= 0 && active <= 1, "synthesis must not overlap");
 	}
+
 	assert.equal(active, 0);
 	assert.deepEqual(
 		events.filter((e) => e.event === "start").map((e) => e.text),

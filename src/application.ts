@@ -25,6 +25,7 @@ export class Application {
 		} catch (error) {
 			errors.push(error);
 		}
+
 		for (const finalizer of this.finalizers.reverse()) {
 			try {
 				await finalizer();
@@ -32,6 +33,7 @@ export class Application {
 				errors.push(error);
 			}
 		}
+
 		this.finalizers = [];
 		if (errors.length)
 			throw new AggregateError(
@@ -67,6 +69,7 @@ export async function registry(): Promise<Registry> {
 				`Provider creation failed: ${String(error)}; ${String(cleanupError)}`,
 			);
 		}
+
 		throw error;
 	}
 }

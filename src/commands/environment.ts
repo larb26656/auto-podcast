@@ -12,6 +12,7 @@ export function voices(
 		out({ voices: (await registry.wayu.voices()).map((voice) => voice.id) }),
 	);
 }
+
 export function checkReadiness(
 	_options: unknown,
 	command: Command,
