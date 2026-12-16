@@ -160,7 +160,7 @@ Install the [generate-podcast skill](skills/generate-podcast/SKILL.md) in one of
 **With [Skills CLI](https://skills.sh/):**
 
 ```sh
-npx skills add larb26656/auto-podcast --skill generate-podcast
+npx skills add larb26656/auto-podcast
 ```
 
 Choose your agent when prompted. For a private repository, Git must have access to it.
