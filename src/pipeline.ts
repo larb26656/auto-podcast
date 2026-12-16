@@ -36,7 +36,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 				}
 
 				try {
-					const state = definition.readiness();
+					const state = await definition.readiness();
 					if (!state.ready)
 						failures.push(
 							`${name}: ${state.message || "Provider is not ready; check its dependencies and configuration"}`,
@@ -260,12 +260,38 @@ export function readiness(providers: Registry) {
 	const states = Object.fromEntries(
 		Object.entries(providers).map(([name, provider]) => {
 			try {
-				return [name, provider.readiness()];
+				const state = provider.readiness();
+				if (state instanceof Promise) {
+					void state.catch(() => {});
+					throw new Error("Asynchronous provider requires readinessAsync");
+				}
+
+				return [name, state];
 			} catch (error) {
 				return [name, { ready: false, message: String(error) }];
 			}
 		}),
 	);
+	return {
+		node: process.versions.node,
+		ffmpeg: spawnSync("ffmpeg", ["-version"]).status === 0,
+		providers: states,
+	};
+}
+
+export async function readinessAsync(providers: Registry) {
+	const states: Record<string, { ready: boolean; message?: string }> =
+		Object.fromEntries(
+			await Promise.all(
+				Object.entries(providers).map(async ([name, provider]) => {
+					try {
+						return [name, await provider.readiness()];
+					} catch (error) {
+						return [name, { ready: false, message: String(error) }];
+					}
+				}),
+			),
+		);
 	return {
 		node: process.versions.node,
 		ffmpeg: spawnSync("ffmpeg", ["-version"]).status === 0,

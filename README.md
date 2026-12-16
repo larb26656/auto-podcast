@@ -146,3 +146,11 @@ The application composes a registry of provider instances once per CLI invocatio
 ## Breaking changes
 
 New jobs and speech clips use `AUTO_PODCAST_DATA_DIR` or `~/.auto-podcast`. Previous `WAYU_DATA_DIR` and `~/.wayu-dialogue` data are neither read nor migrated or deleted. Recompile old snapshots that lack an explicit provider. Cached clips are regenerated with provider-specific identities. Readiness JSON now reports each provider under `providers` instead of Wayu-specific top-level fields. `voices` remains a compatibility alias for the Wayu voice catalogue; prefer `providers wayu`. `WAYU_PYTHON` configures the Wayu provider.
+
+### Paxa Flash v2
+
+Paxa is an optional cloud speech provider. Create `~/.config/auto-podcast/credentials.json` with `{"paxa":{"apiKey":"YOUR_API_KEY"}}`, and restrict its permissions (for example, `chmod 600 ~/.config/auto-podcast/credentials.json`). Keep this file out of version control. Wayu does not require this file. `auto-podcast providers paxa` lists the public Flash v2 voices; `auto-podcast readiness` checks the key with Paxa. Paxa requests may incur charges.
+
+Set a speaker's `provider: paxa` and `voice: khanomkrok` (or another listed voice). Wayu and Paxa speakers may appear in the same dialogue. YAML speed values from 0.5 to 1 map directly; values above 1 map to `1 + (speed - 1) / 2`, so 2 becomes 1.5. Paxa synthesis sends each clip's text, voice and settings to Paxa. Its public voice list is cached for 24 hours in the data directory and an expired list is used with a warning if refresh fails. Audio clips are cached locally as usual.
+
+Paxa does not accept the dialogue seed as a synthesis parameter; the same inputs may produce different audio on a cache miss. Preserve generated audio for reproducible output. The local cache and job records can contain dialogue and audio, so protect the data directory accordingly. See [Paxa's synthesis API](https://paxalabs.com/docs/api/text-to-speech) for current service and billing details.
