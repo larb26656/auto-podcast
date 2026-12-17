@@ -18,7 +18,12 @@ export type Job = {
 	id: string;
 	status: string;
 	stage: string;
-	progress: { completed: number; total: number; current?: string };
+	progress: {
+		completed: number;
+		total: number;
+		current?: string;
+		waiting?: { reason: string; retryAt: number; attempt: number };
+	};
 	snapshot: Transcript;
 	output?: string;
 	error?: { stage: string; clip?: string; message: string };

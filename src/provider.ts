@@ -1,5 +1,13 @@
 export type { Provider } from "./providers/types";
 export {
+	ProviderError,
+	RateLimitError,
+	ConcurrencyLimitError,
+	ProviderUnavailableError,
+	AuthenticationError,
+	InvalidRequestError,
+} from "./providers/types";
+export {
 	WayuProvider,
 	VOICES,
 	MODEL_REVISION,

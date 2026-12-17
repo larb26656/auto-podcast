@@ -275,3 +275,72 @@ test("queued cancellation is persisted without starting synthesis", {
 	assert.equal(store.get(job.id).status, "cancelled");
 	assert.equal(fs.existsSync(log), false);
 });
+
+test("CLI observes and cancels a Paxa retry wait across processes", {
+	timeout: 10000,
+}, async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "paxa-wait-worker-"));
+	const customCli = path.join(dir, "cli.cjs");
+	const root = path.resolve(__dirname, "../dist");
+
+	fs.writeFileSync(
+		customCli,
+		`const {main} = require(${JSON.stringify(path.join(root, "cli"))});
+const {PaxaProvider} = require(${JSON.stringify(path.join(root, "providers/paxa"))});
+const {FileJsonCache} = require(${JSON.stringify(path.join(root, "json-cache"))});
+void main(async () => ({paxa: new PaxaProvider({getApiKey: () => 'private-key'}, new FileJsonCache(${JSON.stringify(path.join(dir, "json"))}), async (url) => String(url).endsWith('/v1/me') ? new Response('{}') : Response.json({title:'rate_limited'}, {status:429, headers:{'retry-after':'65'}}))}));`,
+	);
+	const env = { ...process.env, AUTO_PODCAST_DATA_DIR: dir };
+	const store = new Store(dir);
+	const transcript = compile(
+		`version: 1\nspeakers:\n a: {provider: paxa, voice: test, speed: 1}\nscript: [{type: speech, id: clip, speaker: a, text: hello}]`,
+		{ catalogues: { paxa: { voices: [{ id: "test", name: "Test" }] } } },
+	);
+
+	store.add({
+		id: "wait",
+		status: "queued",
+		stage: "queued",
+		progress: { completed: 0, total: 1 },
+		snapshot: transcript,
+		created: Date.now(),
+	});
+	const worker = spawn(process.execPath, [customCli, "worker", "--json"], {
+		env,
+		stdio: "ignore",
+	});
+	const run = (args) =>
+		new Promise<{ stdout: string; code: number | null }>((resolve) => {
+			const child = spawn(process.execPath, [customCli, ...args, "--json"], {
+				env,
+			});
+			let stdout = "";
+
+			child.stdout.on("data", (chunk) => (stdout += chunk));
+			child.on("close", (code) => resolve({ stdout, code }));
+		});
+
+	try {
+		await until(
+			() => store.get("wait"),
+			(j) => j.progress.waiting,
+		);
+		const status = JSON.parse((await run(["status", "wait"])).stdout);
+
+		assert.equal(status.progress.waiting.reason, "rate_limited");
+		assert.equal(status.progress.completed, 0);
+		assert.equal(status.status, "running");
+		assert.ok(!JSON.stringify(status).includes("private-key"));
+		assert.equal((await run(["cancel", "wait"])).code, 0);
+		const cancelled = await until(
+			() => store.get("wait"),
+			(j) => j.status === "cancelled",
+			3000,
+		);
+
+		assert.equal(cancelled.progress.waiting, undefined);
+		assert.equal(cancelled.error, undefined);
+	} finally {
+		worker.kill("SIGKILL");
+	}
+});

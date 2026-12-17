@@ -6,6 +6,15 @@ import { FileCredentialStore } from "../src/credentials";
 import { FileJsonCache } from "../src/json-cache";
 import { PaxaProvider, paxaSpeed } from "../src/providers/paxa";
 import { wav } from "../src/audio/wav";
+import { executeWithRetry } from "../src/retry";
+import {
+	ProviderError,
+	RateLimitError,
+	ConcurrencyLimitError,
+	ProviderUnavailableError,
+	AuthenticationError,
+	InvalidRequestError,
+} from "../src/providers/types";
 import { collectCatalogues, compile } from "../src/compiler";
 import { WayuProvider } from "../src/providers/wayu";
 
@@ -123,7 +132,7 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 		new FileJsonCache(temp()),
 		fetcher,
 	);
-	const result = await provider.synthesize({
+	const speech = {
 		type: "speech",
 		id: "a",
 		speaker: "s",
@@ -132,7 +141,11 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 		text: "hello",
 		speed: 2,
 		seed: 2,
-	});
+	} as const;
+	const result = await executeWithRetry(
+		() => provider.synthesize(speech, { idempotencyKey: "request-1" }),
+		{ isCancelled: () => false, onWait: () => {} },
+	);
 
 	expect(result).toEqual(wav(Buffer.alloc(4)));
 	expect(JSON.parse(calls[0].body as string)).toMatchObject({
@@ -177,4 +190,141 @@ test("mixed provider catalogues compile together", async () => {
 			(e) => e.type === "speech" && e.provider,
 		),
 	).toEqual(["wayu", "paxa"]);
+});
+
+test("Paxa maps 429 responses to shared retry errors", async () => {
+	const speech = {
+		type: "speech" as const,
+		id: "a",
+		speaker: "s",
+		provider: "paxa",
+		voice: "x",
+		text: "hello",
+		speed: 1,
+		seed: 0,
+	};
+
+	for (const [title, header, reason, delay] of [
+		["rate_limited", "65", "rate_limited", 65000],
+		["concurrency_limited", undefined, "concurrency_limited", undefined],
+	] as const) {
+		const provider = new PaxaProvider(
+			credentials,
+			new FileJsonCache(temp()),
+			async () =>
+				Response.json(
+					{ title },
+					{ status: 429, headers: header ? { "retry-after": header } : {} },
+				),
+		);
+
+		try {
+			await provider.synthesize(speech);
+			throw new Error("expected failure");
+		} catch (error) {
+			expect(error).toBeInstanceOf(
+				reason === "rate_limited" ? RateLimitError : ConcurrencyLimitError,
+			);
+			expect(error).toMatchObject({ retryAfterMs: delay, status: 429 });
+		}
+	}
+});
+
+test("Paxa preserves idempotency keys across retries for each clip", async () => {
+	let now = 0;
+	let calls = 0;
+	const keys: string[] = [];
+	const waits: unknown[] = [];
+	const clock = {
+		now: () => now,
+		sleep: async (ms: number) => {
+			now += ms;
+		},
+	};
+	const speech = {
+		type: "speech" as const,
+		id: "a",
+		speaker: "s",
+		provider: "paxa",
+		voice: "x",
+		text: "hello",
+		speed: 1,
+		seed: 0,
+	};
+	const provider = new PaxaProvider(
+		credentials,
+		new FileJsonCache(temp()),
+		async (_url, init) => {
+			keys.push((init!.headers as Record<string, string>)["Idempotency-Key"]);
+			calls++;
+			return calls % 2
+				? Response.json(
+						{ title: "rate_limited" },
+						{ status: 429, headers: { "retry-after": "65" } },
+					)
+				: new Response(wav(Buffer.alloc(4)));
+		},
+	);
+
+	for (let i = 0; i < 38; i++) {
+		const context = { idempotencyKey: `clip-${i}` };
+
+		await executeWithRetry(() => provider.synthesize(speech, context), {
+			isCancelled: () => false,
+			onWait: (wait) => waits.push(wait),
+			clock,
+		});
+		expect(keys[i * 2]).toBe(keys[i * 2 + 1]);
+	}
+
+	expect(new Set(keys).size).toBe(38);
+	expect(now).toBe(38 * 65000);
+	expect(waits[0]).toEqual({
+		reason: "rate_limited",
+		retryAt: 65000,
+		attempt: 1,
+	});
+	expect(waits[1]).toBeUndefined();
+});
+
+test("Paxa maps failures to provider errors without leaking response contents", async () => {
+	const speech = {
+		type: "speech" as const,
+		id: "a",
+		speaker: "s",
+		provider: "paxa",
+		voice: "x",
+		text: "hello",
+		speed: 1,
+		seed: 0,
+	};
+
+	for (const [status, expected] of [
+		[401, AuthenticationError],
+		[403, AuthenticationError],
+		[400, InvalidRequestError],
+		[422, InvalidRequestError],
+		[503, ProviderUnavailableError],
+		[402, ProviderError],
+	] as const) {
+		const provider = new PaxaProvider(
+			credentials,
+			new FileJsonCache(temp()),
+			async () => new Response("secret body", { status }),
+		);
+
+		await expect(provider.synthesize(speech)).rejects.toBeInstanceOf(expected);
+		await expect(provider.synthesize(speech)).rejects.not.toThrow(
+			"secret body",
+		);
+	}
+
+	const missing = new PaxaProvider(
+		{ getApiKey: () => undefined },
+		new FileJsonCache(temp()),
+	);
+
+	await expect(missing.synthesize(speech)).rejects.toBeInstanceOf(
+		AuthenticationError,
+	);
 });

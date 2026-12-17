@@ -1,5 +1,7 @@
 import type { Registry } from "./registry";
 import fs from "node:fs";
+import crypto from "node:crypto";
+import { executeWithRetry } from "./retry";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { wav, pcmData } from "./audio/wav";
@@ -21,6 +23,7 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 		j.stage = "generate";
 		j.progress.completed = 0;
 		delete j.progress.current;
+		delete j.progress.waiting;
 		{
 			const names = new Set(
 				j.snapshot.entries
@@ -79,7 +82,17 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			let b: Buffer | undefined = s.cache(e, identity);
 
 			if (!b) {
-				b = await definition.synthesize(e);
+				const context = { idempotencyKey: crypto.randomUUID() };
+
+				b = await executeWithRetry(() => definition.synthesize(e, context), {
+					isCancelled: () => Boolean(s.get(j.id)?.cancel),
+					onWait: (waiting) => {
+						if (waiting) j.progress.waiting = waiting;
+						else delete j.progress.waiting;
+
+						s.update(j);
+					},
+				});
 				s.put(e, b, identity);
 			}
 
@@ -254,8 +267,19 @@ export async function runJob(s: Store, j: Job, providers: Registry) {
 			} else await render(s, j, providers);
 		}
 	} catch (e: any) {
-		j.status = "failed";
-		j.error = { stage: j.stage, clip: j.progress.current, message: e.message };
+		delete j.progress.waiting;
+		if (s.get(j.id)?.cancel) {
+			j.status = "cancelled";
+			delete j.error;
+		} else {
+			j.status = "failed";
+			j.error = {
+				stage: j.stage,
+				clip: j.progress.current,
+				message: e.message,
+			};
+		}
+
 		s.update(j);
 	}
 }

@@ -3,7 +3,17 @@ import type { CredentialStore } from "../credentials";
 import type { JsonCache } from "../json-cache";
 import type { Speech } from "../compiler";
 import { pcmData } from "../audio/wav";
-import type { Provider, Voice } from "./types";
+import {
+	ProviderError,
+	RateLimitError,
+	ConcurrencyLimitError,
+	ProviderUnavailableError,
+	AuthenticationError,
+	InvalidRequestError,
+	type Provider,
+	type Voice,
+	type SynthesisContext,
+} from "./types";
 
 const MODEL = "paxa-tts-flash-v2";
 const CACHE_KEY = "paxa:voices:" + MODEL;
@@ -140,10 +150,10 @@ export class PaxaProvider implements Provider {
 		}
 	}
 
-	async synthesize(c: Speech): Promise<Buffer> {
+	async synthesize(c: Speech, context?: SynthesisContext): Promise<Buffer> {
 		const key = this.credentials.getApiKey("paxa");
 
-		if (!key) throw new Error("Paxa credentials missing");
+		if (!key) throw new AuthenticationError("Paxa credentials missing");
 
 		const body = JSON.stringify({
 			text: c.text,
@@ -154,56 +164,96 @@ export class PaxaProvider implements Provider {
 			stream: false,
 			speed: paxaSpeed(c.speed),
 		});
-		const id = crypto.randomUUID();
+		const id = context?.idempotencyKey ?? crypto.randomUUID();
+		let response: Response;
 
-		for (let attempt = 0; attempt < 2; attempt++) {
-			let response: Response;
-
-			try {
-				response = await this.call(
-					"/v1/tts",
-					{
-						method: "POST",
-						headers: {
-							Authorization: `Bearer ${key}`,
-							"Content-Type": "application/json",
-							"Idempotency-Key": id,
-						},
-						body,
+		try {
+			response = await this.call(
+				"/v1/tts",
+				{
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${key}`,
+						"Content-Type": "application/json",
+						"Idempotency-Key": id,
 					},
-					120000,
-				);
-			} catch {
-				if (attempt === 0 && !this.closed) continue;
+					body,
+				},
+				120000,
+			);
+		} catch {
+			if (this.closed) throw new Error("Paxa provider is closed");
 
-				throw new Error("Paxa synthesis unavailable (network or timeout)");
-			}
-
-			if (!response.ok) {
-				if (attempt === 0 && [429, 500, 503].includes(response.status)) {
-					const retry = Number(response.headers.get("retry-after"));
-
-					if (retry > 10)
-						throw new Error(
-							`Paxa synthesis rate limited; retry after ${retry} seconds`,
-						);
-
-					if (Number.isFinite(retry) && retry > 0)
-						await new Promise((resolve) => setTimeout(resolve, retry * 1000));
-
-					continue;
-				}
-
-				throw new Error(`Paxa synthesis failed (HTTP ${response.status})`);
-			}
-
-			const audio = Buffer.from(await response.arrayBuffer());
-
-			pcmData(audio);
-			return audio;
+			throw new ProviderUnavailableError(
+				"Paxa synthesis unavailable (network or timeout)",
+				true,
+			);
 		}
 
-		throw new Error("Paxa synthesis unavailable");
+		if (!response.ok) {
+			if (response.status === 429) {
+				let reason: "rate_limited" | "concurrency_limited" = "rate_limited";
+				let title: unknown;
+
+				try {
+					title = ((await response.json()) as { title?: string }).title;
+				} catch {}
+
+				if (title === "concurrency_limited") reason = title;
+				else if (title && title !== "rate_limited")
+					throw new ProviderError("Paxa synthesis failed (HTTP 429)", 429);
+
+				const header = response.headers.get("retry-after");
+				const seconds =
+					header && /^\d+(?:\.\d+)?$/.test(header.trim())
+						? Number(header)
+						: NaN;
+				const date = header ? Date.parse(header) : NaN;
+				const delay = Number.isFinite(seconds)
+					? seconds * 1000
+					: Number.isFinite(date)
+						? Math.max(0, date - Date.now())
+						: undefined;
+
+				if (reason === "concurrency_limited")
+					throw new ConcurrencyLimitError(
+						"Paxa synthesis concurrency limited",
+						delay,
+						429,
+					);
+
+				throw new RateLimitError("Paxa synthesis rate limited", delay, 429);
+			}
+
+			if ([500, 503].includes(response.status))
+				throw new ProviderUnavailableError(
+					`Paxa synthesis failed (HTTP ${response.status})`,
+					true,
+					response.status,
+				);
+
+			if (response.status === 401 || response.status === 403)
+				throw new AuthenticationError(
+					`Paxa authentication failed (HTTP ${response.status})`,
+					response.status,
+				);
+
+			if ([400, 404, 422].includes(response.status))
+				throw new InvalidRequestError(
+					`Paxa invalid request (HTTP ${response.status})`,
+					response.status,
+				);
+
+			throw new ProviderError(
+				`Paxa synthesis failed (HTTP ${response.status})`,
+				response.status,
+			);
+		}
+
+		const audio = Buffer.from(await response.arrayBuffer());
+
+		pcmData(audio);
+		return audio;
 	}
 
 	async close() {
