@@ -3,7 +3,7 @@ import type { CredentialStore } from "../credentials";
 import type { JsonCache } from "../json-cache";
 import type { Speech } from "../compiler";
 import { pcmData } from "../audio/wav";
-import { PaxaApiError, PaxaClient, type PaxaApi } from "./paxa-client";
+import { PaxaApiError, type PaxaApi } from "./paxa-client";
 import {
 	ProviderError,
 	RateLimitError,
@@ -103,11 +103,10 @@ export class PaxaProvider implements Provider {
 	constructor(
 		private readonly credentials: CredentialStore,
 		private readonly cache: JsonCache,
-		request: typeof fetch = fetch,
+		client: PaxaApi,
 		private readonly warn: (message: string) => void = console.warn,
-		client?: PaxaApi,
 	) {
-		this.client = client ?? new PaxaClient(request);
+		this.client = client;
 	}
 
 	async voices(): Promise<Voice[]> {

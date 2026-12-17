@@ -1,4 +1,9 @@
 import { test, expect } from "vitest";
+import axios from "axios";
+import MockAdapter from "axios-mock-adapter";
+import { PaxaClient } from "../src/providers/paxa-client";
+import type { CredentialStore } from "../src/credentials";
+import type { JsonCache } from "../src/json-cache";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,6 +23,52 @@ import {
 import { collectCatalogues, compile } from "../src/compiler";
 import { WayuProvider } from "../src/providers/wayu";
 import { PaxaApiError, type PaxaApi } from "../src/providers/paxa-client";
+
+function testProvider(
+	credentials: CredentialStore,
+	cache: JsonCache,
+	fetcher?: typeof fetch,
+	warn?: (message: string) => void,
+	client?: PaxaApi,
+): PaxaProvider {
+	const http = axios.create({ baseURL: "https://api.paxalabs.com" });
+	const mock = new MockAdapter(http, { onNoMatch: "throwException" });
+
+	if (fetcher && fetcher !== fetch)
+		mock.onAny().reply(async (config) => {
+			try {
+				const response = await fetcher(config.url ?? "", {
+					method: config.method,
+					headers: Object.fromEntries(
+						Object.entries(config.headers).map(([key, value]) => [
+							key,
+							String(value),
+						]),
+					),
+					body: config.data,
+				});
+				const data =
+					config.responseType === "arraybuffer"
+						? Buffer.from(await response.arrayBuffer())
+						: await response.text();
+
+				return [
+					response.status,
+					data,
+					Object.fromEntries(response.headers.entries()),
+				];
+			} catch {
+				throw new axios.AxiosError("network", "ERR_NETWORK");
+			}
+		});
+
+	return new PaxaProvider(
+		credentials,
+		cache,
+		client ?? new PaxaClient(http),
+		warn,
+	);
+}
 
 function temp() {
 	return fs.mkdtempSync(path.join(os.tmpdir(), "paxa-test-"));
@@ -44,7 +95,7 @@ test("provider uses an injected client for catalogue and error mapping", async (
 		},
 		close: async () => {},
 	};
-	const provider = new PaxaProvider(
+	const provider = testProvider(
 		credentials,
 		new FileJsonCache(temp()),
 		fetch,
@@ -109,7 +160,7 @@ test("catalogue caches Flash v2 and falls back to validated stale data", async (
 
 		return Response.json(voiceData);
 	};
-	const provider = new PaxaProvider(credentials, cache, fetcher, (msg) =>
+	const provider = testProvider(credentials, cache, fetcher, (msg) =>
 		warnings.push(msg),
 	);
 
@@ -122,11 +173,7 @@ test("catalogue caches Flash v2 and falls back to validated stale data", async (
 	offline = true;
 	expect(await provider.voices()).toHaveLength(1);
 	expect(warnings).toHaveLength(1);
-	const empty = new PaxaProvider(
-		credentials,
-		new FileJsonCache(temp()),
-		fetcher,
-	);
+	const empty = testProvider(credentials, new FileJsonCache(temp()), fetcher);
 
 	await expect(empty.voices()).rejects.toThrow("catalogue unavailable");
 	cache.set("paxa:voices:paxa-tts-flash-v2", [null], 1);
@@ -137,12 +184,12 @@ test("readiness distinguishes missing, invalid and network failure", async () =>
 	const cache = new FileJsonCache(temp());
 
 	expect(
-		(await new PaxaProvider({ getApiKey: () => undefined }, cache).readiness())
+		(await testProvider({ getApiKey: () => undefined }, cache).readiness())
 			.message,
 	).toMatch(/missing/);
 	expect(
 		(
-			await new PaxaProvider(
+			await testProvider(
 				credentials,
 				cache,
 				async () => new Response(null, { status: 401 }),
@@ -151,7 +198,7 @@ test("readiness distinguishes missing, invalid and network failure", async () =>
 	).toMatch(/invalid/);
 	expect(
 		(
-			await new PaxaProvider(credentials, cache, async () => {
+			await testProvider(credentials, cache, async () => {
 				throw Error("secret");
 			}).readiness()
 		).message,
@@ -166,7 +213,7 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 
 		return new Response(wav(Buffer.alloc(4)));
 	};
-	const provider = new PaxaProvider(
+	const provider = testProvider(
 		credentials,
 		new FileJsonCache(temp()),
 		fetcher,
@@ -213,7 +260,7 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 });
 
 test("mixed provider catalogues compile together", async () => {
-	const provider = new PaxaProvider(
+	const provider = testProvider(
 		credentials,
 		new FileJsonCache(temp()),
 		async () => Response.json(voiceData),
@@ -247,7 +294,7 @@ test("Paxa maps 429 responses to shared retry errors", async () => {
 		["rate_limited", "65", "rate_limited", 65000],
 		["concurrency_limited", undefined, "concurrency_limited", undefined],
 	] as const) {
-		const provider = new PaxaProvider(
+		const provider = testProvider(
 			credentials,
 			new FileJsonCache(temp()),
 			async () =>
@@ -290,7 +337,7 @@ test("Paxa preserves idempotency keys across retries for each clip", async () =>
 		speed: 1,
 		seed: 0,
 	};
-	const provider = new PaxaProvider(
+	const provider = testProvider(
 		credentials,
 		new FileJsonCache(temp()),
 		async (_url, init) => {
@@ -346,7 +393,7 @@ test("Paxa maps failures to provider errors without leaking response contents", 
 		[503, ProviderUnavailableError],
 		[402, ProviderError],
 	] as const) {
-		const provider = new PaxaProvider(
+		const provider = testProvider(
 			credentials,
 			new FileJsonCache(temp()),
 			async () => new Response("secret body", { status }),
@@ -358,7 +405,7 @@ test("Paxa maps failures to provider errors without leaking response contents", 
 		);
 	}
 
-	const missing = new PaxaProvider(
+	const missing = testProvider(
 		{ getApiKey: () => undefined },
 		new FileJsonCache(temp()),
 	);

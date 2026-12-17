@@ -288,7 +288,14 @@ test("CLI observes and cancels a Paxa retry wait across processes", {
 		`const {main} = require(${JSON.stringify(path.join(root, "cli"))});
 const {PaxaProvider} = require(${JSON.stringify(path.join(root, "providers/paxa"))});
 const {FileJsonCache} = require(${JSON.stringify(path.join(root, "json-cache"))});
-void main(async () => ({paxa: new PaxaProvider({getApiKey: () => 'private-key'}, new FileJsonCache(${JSON.stringify(path.join(dir, "json"))}), async (url) => String(url).endsWith('/v1/me') ? new Response('{}') : Response.json({title:'rate_limited'}, {status:429, headers:{'retry-after':'65'}}))}));`,
+const {PaxaClient} = require(${JSON.stringify(path.join(root, "providers/paxa-client"))});
+const axios = require(${JSON.stringify(require.resolve("axios"))});
+const MockAdapter = require(${JSON.stringify(require.resolve("axios-mock-adapter"))});
+const http = axios.create({baseURL: 'https://api.paxalabs.com'});
+const mock = new MockAdapter(http, {onNoMatch: 'throwException'});
+mock.onGet('/v1/me').reply(200, {});
+mock.onPost('/v1/tts').reply(429, Buffer.from(JSON.stringify({title:'rate_limited'})), {'retry-after':'65'});
+void main(async () => ({paxa: new PaxaProvider({getApiKey: () => 'private-key'}, new FileJsonCache(${JSON.stringify(path.join(dir, "json"))}), new PaxaClient(http))}));`,
 	);
 	const env = { ...process.env, AUTO_PODCAST_DATA_DIR: dir };
 	const store = new Store(dir);

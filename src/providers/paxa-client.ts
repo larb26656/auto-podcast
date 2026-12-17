@@ -1,3 +1,5 @@
+import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
+
 export class PaxaApiError extends Error {
 	constructor(
 		readonly kind: "http" | "network" | "closed" | "invalid_response",
@@ -38,79 +40,77 @@ export class PaxaClient implements PaxaApi {
 
 	private readonly controllers = new Set<AbortController>();
 
-	constructor(private readonly request: typeof fetch = fetch) {}
+	constructor(private readonly http: AxiosInstance) {}
 
 	private async call(
 		endpoint: string,
-		init: RequestInit = {},
+		config: AxiosRequestConfig = {},
 		timeout = 15000,
-	): Promise<Response> {
+	): Promise<{ data: unknown }> {
 		if (this.closed) throw new PaxaApiError("closed");
 
 		const controller = new AbortController();
 
 		this.controllers.add(controller);
-		const timer = setTimeout(() => controller.abort(), timeout);
 
 		try {
-			let response: Response;
+			return await this.http.request({
+				...config,
+				url: endpoint,
+				timeout,
+				signal: controller.signal,
+			});
+		} catch (error) {
+			if (this.closed) throw new PaxaApiError("closed");
 
-			try {
-				const result = await this.request(
-					`https://api.paxalabs.com${endpoint}`,
-					{ ...init, signal: controller.signal },
-				);
-				const bytes = await result.arrayBuffer();
+			if (!axios.isAxiosError(error) || !error.response)
+				throw new PaxaApiError("network");
 
-				response = new Response(bytes, {
-					status: result.status,
-					statusText: result.statusText,
-					headers: result.headers,
-				});
-			} catch {
-				throw new PaxaApiError(this.closed ? "closed" : "network");
-			}
+			const response = error.response;
+			let data: unknown = response.data;
 
-			if (!response.ok) {
-				let code: string | undefined;
+			if (Buffer.isBuffer(data)) data = data.toString("utf8");
+			else if (data instanceof ArrayBuffer)
+				data = Buffer.from(data).toString("utf8");
 
+			if (typeof data === "string") {
 				try {
-					const data: unknown = await response.json();
-
-					if (
-						data &&
-						typeof data === "object" &&
-						"title" in data &&
-						typeof data.title === "string"
-					) {
-						// Only retain known codes; arbitrary response content may contain secrets.
-						if (
-							data.title === "rate_limited" ||
-							data.title === "concurrency_limited"
-						)
-							code = data.title;
-						else code = "unknown";
-					}
-				} catch {}
-
-				const header = response.headers.get("retry-after");
-				const seconds =
-					header && /^\d+(?:\.\d+)?$/.test(header.trim())
-						? Number(header)
-						: NaN;
-				const date = header ? Date.parse(header) : NaN;
-				const delay = Number.isFinite(seconds)
-					? seconds * 1000
-					: Number.isFinite(date)
-						? Math.max(0, date - Date.now())
-						: undefined;
-
-				throw new PaxaApiError("http", response.status, code, delay);
+					data = JSON.parse(data);
+				} catch {
+					data = undefined;
+				}
 			}
 
-			return response;
+			let code: string | undefined;
+
+			if (
+				data &&
+				typeof data === "object" &&
+				"title" in data &&
+				typeof data.title === "string"
+			) {
+				code =
+					data.title === "rate_limited" || data.title === "concurrency_limited"
+						? data.title
+						: "unknown";
+			}
+
+			const rawHeader = response.headers["retry-after"];
+			const header =
+				typeof rawHeader === "string" || typeof rawHeader === "number"
+					? String(rawHeader)
+					: undefined;
+			const seconds =
+				header && /^\d+(?:\.\d+)?$/.test(header.trim()) ? Number(header) : NaN;
+			const date = header ? Date.parse(header) : NaN;
+			const delay = Number.isFinite(seconds)
+				? seconds * 1000
+				: Number.isFinite(date)
+					? Math.max(0, date - Date.now())
+					: undefined;
+
+			throw new PaxaApiError("http", response.status, code, delay);
 		} finally {
-			clearTimeout(timer);
 			this.controllers.delete(controller);
 		}
 	}
@@ -123,7 +123,7 @@ export class PaxaClient implements PaxaApi {
 		const response = await this.call("/v1/voices");
 
 		try {
-			const data: unknown = await response.json();
+			const data: unknown = response.data;
 
 			if (
 				!data ||
@@ -153,12 +153,13 @@ export class PaxaClient implements PaxaApi {
 					"Content-Type": "application/json",
 					"Idempotency-Key": idempotencyKey,
 				},
-				body: JSON.stringify(request),
+				data: request,
+				responseType: "arraybuffer",
 			},
 			120000,
 		);
 
-		return Buffer.from(await response.arrayBuffer());
+		return Buffer.from(response.data as ArrayBuffer);
 	}
 
 	async close(): Promise<void> {
