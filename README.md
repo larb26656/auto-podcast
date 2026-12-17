@@ -201,3 +201,8 @@ Rate limits honor a provider's Retry-After header; missing headers and concurren
 limits use bounded backoff, with at most seven retries per clip. Identical
 requests retain the same idempotency key. See Paxa's [rate limits](https://paxalabs.com/docs/rate-limits)
 and [idempotency](https://paxalabs.com/docs/idempotency) documentation.
+
+Providers signal failures with typed provider errors. The executor retries rate
+and concurrency limits; it retries a temporary outage only when the provider
+marks the request safe to repeat. Authentication, invalid request, and unknown
+provider errors stop the job.

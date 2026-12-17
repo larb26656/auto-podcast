@@ -1,4 +1,8 @@
-import { RetryableError } from "./providers/types";
+import {
+	RateLimitError,
+	ConcurrencyLimitError,
+	ProviderUnavailableError,
+} from "./providers/types";
 
 export type RetryWait = { reason: string; retryAt: number; attempt: number };
 
@@ -24,18 +28,24 @@ export async function executeWithRetry<T>(
 		try {
 			return await operation();
 		} catch (error) {
-			if (!(error instanceof RetryableError)) throw error;
-
-			if (error.reason === "transient") {
-				if (transientRetries++ >= 1) throw error;
+			if (error instanceof ProviderUnavailableError) {
+				if (!error.retrySafe || transientRetries++ >= 1) throw error;
 
 				continue;
 			}
 
+			if (
+				!(
+					error instanceof RateLimitError ||
+					error instanceof ConcurrencyLimitError
+				)
+			)
+				throw error;
+
 			if (retries >= 7) throw new Error(`${error.message}: retries exhausted`);
 
 			const fallback =
-				error.reason === "concurrency_limited"
+				error instanceof ConcurrencyLimitError
 					? Math.min(1000 * 2 ** retries, 30000)
 					: Math.min(60000 * 2 ** retries, 120000);
 			const delay =
@@ -47,7 +57,14 @@ export async function executeWithRetry<T>(
 			const retryAt = clock.now() + delay;
 
 			retries++;
-			options.onWait({ reason: error.reason, retryAt, attempt: retries });
+			options.onWait({
+				reason:
+					error instanceof ConcurrencyLimitError
+						? "concurrency_limited"
+						: "rate_limited",
+				retryAt,
+				attempt: retries,
+			});
 
 			try {
 				while (clock.now() < retryAt) {

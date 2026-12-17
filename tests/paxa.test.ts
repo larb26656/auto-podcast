@@ -7,7 +7,14 @@ import { FileJsonCache } from "../src/json-cache";
 import { PaxaProvider, paxaSpeed } from "../src/providers/paxa";
 import { wav } from "../src/audio/wav";
 import { executeWithRetry } from "../src/retry";
-import { RetryableError } from "../src/providers/types";
+import {
+	ProviderError,
+	RateLimitError,
+	ConcurrencyLimitError,
+	ProviderUnavailableError,
+	AuthenticationError,
+	InvalidRequestError,
+} from "../src/providers/types";
 import { collectCatalogues, compile } from "../src/compiler";
 import { WayuProvider } from "../src/providers/wayu";
 
@@ -215,8 +222,10 @@ test("Paxa maps 429 responses to shared retry errors", async () => {
 			await provider.synthesize(speech);
 			throw new Error("expected failure");
 		} catch (error) {
-			expect(error).toBeInstanceOf(RetryableError);
-			expect(error).toMatchObject({ reason, retryAfterMs: delay });
+			expect(error).toBeInstanceOf(
+				reason === "rate_limited" ? RateLimitError : ConcurrencyLimitError,
+			);
+			expect(error).toMatchObject({ retryAfterMs: delay, status: 429 });
 		}
 	}
 });
@@ -282,7 +291,7 @@ test("shared retries preserve request key, wait, cancellation, and per-clip budg
 		executeWithRetry(
 			async () => {
 				attempts++;
-				throw new RetryableError("limited", "concurrency_limited");
+				throw new ConcurrencyLimitError("limited");
 			},
 			{ isCancelled: () => false, onWait: () => {}, clock },
 		),
@@ -293,7 +302,7 @@ test("shared retries preserve request key, wait, cancellation, and per-clip budg
 	await expect(
 		executeWithRetry(
 			async () => {
-				throw new RetryableError("limited", "concurrency_limited");
+				throw new ConcurrencyLimitError("limited");
 			},
 			{
 				isCancelled: () => now >= cancelAt,
@@ -314,4 +323,68 @@ test("shared retries preserve request key, wait, cancellation, and per-clip budg
 		),
 	).rejects.toThrow("denied");
 	expect(attempts).toBe(1);
+});
+
+test("Paxa maps failures to provider errors without leaking response contents", async () => {
+	const speech = {
+		type: "speech" as const,
+		id: "a",
+		speaker: "s",
+		provider: "paxa",
+		voice: "x",
+		text: "hello",
+		speed: 1,
+		seed: 0,
+	};
+
+	for (const [status, expected] of [
+		[401, AuthenticationError],
+		[403, AuthenticationError],
+		[400, InvalidRequestError],
+		[422, InvalidRequestError],
+		[503, ProviderUnavailableError],
+		[402, ProviderError],
+	] as const) {
+		const provider = new PaxaProvider(
+			credentials,
+			new FileJsonCache(temp()),
+			async () => new Response("secret body", { status }),
+		);
+
+		await expect(provider.synthesize(speech)).rejects.toBeInstanceOf(expected);
+		await expect(provider.synthesize(speech)).rejects.not.toThrow(
+			"secret body",
+		);
+	}
+
+	const missing = new PaxaProvider(
+		{ getApiKey: () => undefined },
+		new FileJsonCache(temp()),
+	);
+
+	await expect(missing.synthesize(speech)).rejects.toBeInstanceOf(
+		AuthenticationError,
+	);
+});
+
+test("execute retries unavailable errors only when safe and stops on nonretryable errors", async () => {
+	const options = { isCancelled: () => false, onWait: () => {} };
+
+	for (const [error, expectedCalls] of [
+		[new ProviderUnavailableError("unsafe"), 1],
+		[new ProviderUnavailableError("safe", true), 2],
+		[new AuthenticationError("auth"), 1],
+		[new InvalidRequestError("invalid"), 1],
+		[new ProviderError("unknown"), 1],
+	] as const) {
+		let calls = 0;
+
+		await expect(
+			executeWithRetry(async () => {
+				calls++;
+				throw error;
+			}, options),
+		).rejects.toBe(error);
+		expect(calls).toBe(expectedCalls);
+	}
 });

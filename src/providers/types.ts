@@ -6,16 +6,48 @@ export type SynthesisContext = {
 	idempotencyKey: string;
 };
 
-export class RetryableError extends Error {
+export class ProviderError extends Error {
 	constructor(
 		message: string,
-		readonly reason: "rate_limited" | "concurrency_limited" | "transient",
-		readonly retryAfterMs?: number,
+		readonly status?: number,
 	) {
 		super(message);
-		this.name = "RetryableError";
+		this.name = new.target.name;
 	}
 }
+
+export class RateLimitError extends ProviderError {
+	constructor(
+		message: string,
+		readonly retryAfterMs?: number,
+		status?: number,
+	) {
+		super(message, status);
+	}
+}
+
+export class ConcurrencyLimitError extends ProviderError {
+	constructor(
+		message: string,
+		readonly retryAfterMs?: number,
+		status?: number,
+	) {
+		super(message, status);
+	}
+}
+
+export class ProviderUnavailableError extends ProviderError {
+	constructor(
+		message: string,
+		readonly retrySafe = false,
+		status?: number,
+	) {
+		super(message, status);
+	}
+}
+
+export class AuthenticationError extends ProviderError {}
+export class InvalidRequestError extends ProviderError {}
 
 export interface Provider {
 	voices(): Promise<Voice[]>;
