@@ -17,6 +17,7 @@ import {
 } from "../src/providers/types";
 import { collectCatalogues, compile } from "../src/compiler";
 import { WayuProvider } from "../src/providers/wayu";
+import { PaxaApiError, type PaxaApi } from "../src/providers/paxa-client";
 
 function temp() {
 	return fs.mkdtempSync(path.join(os.tmpdir(), "paxa-test-"));
@@ -29,6 +30,44 @@ const voiceData = {
 	],
 };
 const credentials = { getApiKey: () => "secret" };
+
+test("provider uses an injected client for catalogue and error mapping", async () => {
+	let calls = 0;
+	const client: PaxaApi = {
+		checkAccount: async () => {},
+		listVoices: async () => {
+			calls++;
+			return voiceData.voices;
+		},
+		synthesize: async () => {
+			throw new PaxaApiError("http", 429, "concurrency_limited");
+		},
+		close: async () => {},
+	};
+	const provider = new PaxaProvider(
+		credentials,
+		new FileJsonCache(temp()),
+		fetch,
+		() => {},
+		client,
+	);
+
+	expect(await provider.voices()).toHaveLength(1);
+	await provider.voices();
+	expect(calls).toBe(1);
+	await expect(
+		provider.synthesize({
+			type: "speech",
+			id: "a",
+			speaker: "s",
+			provider: "paxa",
+			voice: "v",
+			text: "hello",
+			speed: 1,
+			seed: 0,
+		}),
+	).rejects.toBeInstanceOf(ConcurrencyLimitError);
+});
 
 test("credentials distinguish missing and malformed without exposing contents", () => {
 	const file = path.join(temp(), "credentials.json"),
