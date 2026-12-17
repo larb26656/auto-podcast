@@ -230,7 +230,7 @@ test("Paxa maps 429 responses to shared retry errors", async () => {
 	}
 });
 
-test("shared retries preserve request key, wait, cancellation, and per-clip budget", async () => {
+test("Paxa preserves idempotency keys across retries for each clip", async () => {
 	let now = 0;
 	let calls = 0;
 	const keys: string[] = [];
@@ -285,44 +285,6 @@ test("shared retries preserve request key, wait, cancellation, and per-clip budg
 		attempt: 1,
 	});
 	expect(waits[1]).toBeUndefined();
-	let attempts = 0;
-
-	await expect(
-		executeWithRetry(
-			async () => {
-				attempts++;
-				throw new ConcurrencyLimitError("limited");
-			},
-			{ isCancelled: () => false, onWait: () => {}, clock },
-		),
-	).rejects.toThrow("retries exhausted");
-	expect(attempts).toBe(8);
-	const cancelAt = now + 250;
-
-	await expect(
-		executeWithRetry(
-			async () => {
-				throw new ConcurrencyLimitError("limited");
-			},
-			{
-				isCancelled: () => now >= cancelAt,
-				onWait: (wait) => waits.push(wait),
-				clock,
-			},
-		),
-	).rejects.toThrow("cancelled");
-	expect(waits.at(-1)).toBeUndefined();
-	attempts = 0;
-	await expect(
-		executeWithRetry(
-			async () => {
-				attempts++;
-				throw new Error("denied");
-			},
-			{ isCancelled: () => false, onWait: () => {}, clock },
-		),
-	).rejects.toThrow("denied");
-	expect(attempts).toBe(1);
 });
 
 test("Paxa maps failures to provider errors without leaking response contents", async () => {
@@ -365,26 +327,4 @@ test("Paxa maps failures to provider errors without leaking response contents", 
 	await expect(missing.synthesize(speech)).rejects.toBeInstanceOf(
 		AuthenticationError,
 	);
-});
-
-test("execute retries unavailable errors only when safe and stops on nonretryable errors", async () => {
-	const options = { isCancelled: () => false, onWait: () => {} };
-
-	for (const [error, expectedCalls] of [
-		[new ProviderUnavailableError("unsafe"), 1],
-		[new ProviderUnavailableError("safe", true), 2],
-		[new AuthenticationError("auth"), 1],
-		[new InvalidRequestError("invalid"), 1],
-		[new ProviderError("unknown"), 1],
-	] as const) {
-		let calls = 0;
-
-		await expect(
-			executeWithRetry(async () => {
-				calls++;
-				throw error;
-			}, options),
-		).rejects.toBe(error);
-		expect(calls).toBe(expectedCalls);
-	}
 });

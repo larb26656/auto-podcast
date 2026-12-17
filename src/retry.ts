@@ -6,6 +6,22 @@ import {
 
 export type RetryWait = { reason: string; retryAt: number; attempt: number };
 
+export function calculateBackoff(
+	error: RateLimitError | ConcurrencyLimitError,
+	retries: number,
+): number {
+	if (
+		error.retryAfterMs !== undefined &&
+		Number.isFinite(error.retryAfterMs) &&
+		error.retryAfterMs >= 0
+	)
+		return error.retryAfterMs;
+
+	return error instanceof ConcurrencyLimitError
+		? Math.min(1000 * 2 ** retries, 30000)
+		: Math.min(60000 * 2 ** retries, 120000);
+}
+
 export async function executeWithRetry<T>(
 	operation: () => Promise<T>,
 	options: {
@@ -44,17 +60,7 @@ export async function executeWithRetry<T>(
 
 			if (retries >= 7) throw new Error(`${error.message}: retries exhausted`);
 
-			const fallback =
-				error instanceof ConcurrencyLimitError
-					? Math.min(1000 * 2 ** retries, 30000)
-					: Math.min(60000 * 2 ** retries, 120000);
-			const delay =
-				error.retryAfterMs !== undefined &&
-				Number.isFinite(error.retryAfterMs) &&
-				error.retryAfterMs >= 0
-					? error.retryAfterMs
-					: fallback;
-			const retryAt = clock.now() + delay;
+			const retryAt = clock.now() + calculateBackoff(error, retries);
 
 			retries++;
 			options.onWait({
