@@ -6,6 +6,8 @@ import { FileCredentialStore } from "../src/credentials";
 import { FileJsonCache } from "../src/json-cache";
 import { PaxaProvider, paxaSpeed } from "../src/providers/paxa";
 import { wav } from "../src/audio/wav";
+import { executeWithRetry } from "../src/retry";
+import { RetryableError } from "../src/providers/types";
 import { collectCatalogues, compile } from "../src/compiler";
 import { WayuProvider } from "../src/providers/wayu";
 
@@ -123,7 +125,7 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 		new FileJsonCache(temp()),
 		fetcher,
 	);
-	const result = await provider.synthesize({
+	const speech = {
 		type: "speech",
 		id: "a",
 		speaker: "s",
@@ -132,7 +134,11 @@ test("synthesis uses WAV, normalized speed and one idempotency key on retry", as
 		text: "hello",
 		speed: 2,
 		seed: 2,
-	});
+	} as const;
+	const result = await executeWithRetry(
+		() => provider.synthesize(speech, { idempotencyKey: "request-1" }),
+		{ isCancelled: () => false, onWait: () => {} },
+	);
 
 	expect(result).toEqual(wav(Buffer.alloc(4)));
 	expect(JSON.parse(calls[0].body as string)).toMatchObject({
@@ -179,149 +185,133 @@ test("mixed provider catalogues compile together", async () => {
 	).toEqual(["wayu", "paxa"]);
 });
 
-test("Paxa waits for long rate limits per clip with a stable idempotency key", async () => {
+test("Paxa maps 429 responses to shared retry errors", async () => {
+	const speech = {
+		type: "speech" as const,
+		id: "a",
+		speaker: "s",
+		provider: "paxa",
+		voice: "x",
+		text: "hello",
+		speed: 1,
+		seed: 0,
+	};
+
+	for (const [title, header, reason, delay] of [
+		["rate_limited", "65", "rate_limited", 65000],
+		["concurrency_limited", undefined, "concurrency_limited", undefined],
+	] as const) {
+		const provider = new PaxaProvider(
+			credentials,
+			new FileJsonCache(temp()),
+			async () =>
+				Response.json(
+					{ title },
+					{ status: 429, headers: header ? { "retry-after": header } : {} },
+				),
+		);
+
+		try {
+			await provider.synthesize(speech);
+			throw new Error("expected failure");
+		} catch (error) {
+			expect(error).toBeInstanceOf(RetryableError);
+			expect(error).toMatchObject({ reason, retryAfterMs: delay });
+		}
+	}
+});
+
+test("shared retries preserve request key, wait, cancellation, and per-clip budget", async () => {
 	let now = 0;
-	const calls: RequestInit[] = [];
-	const waits: any[] = [];
+	let calls = 0;
+	const keys: string[] = [];
+	const waits: unknown[] = [];
+	const clock = {
+		now: () => now,
+		sleep: async (ms: number) => {
+			now += ms;
+		},
+	};
+	const speech = {
+		type: "speech" as const,
+		id: "a",
+		speaker: "s",
+		provider: "paxa",
+		voice: "x",
+		text: "hello",
+		speed: 1,
+		seed: 0,
+	};
 	const provider = new PaxaProvider(
 		credentials,
 		new FileJsonCache(temp()),
 		async (_url, init) => {
-			calls.push(init!);
-			return calls.length === 1
+			keys.push((init!.headers as Record<string, string>)["Idempotency-Key"]);
+			calls++;
+			return calls % 2
 				? Response.json(
 						{ title: "rate_limited" },
 						{ status: 429, headers: { "retry-after": "65" } },
 					)
 				: new Response(wav(Buffer.alloc(4)));
 		},
-		() => {},
-		{
-			now: () => now,
-			sleep: async (ms) => {
-				now += ms;
-			},
-		},
 	);
-	const speech = {
-		type: "speech" as const,
-		id: "a",
-		speaker: "s",
-		provider: "paxa",
-		voice: "x",
-		text: "hello",
-		speed: 1,
-		seed: 0,
-	};
 
-	await provider.synthesize(speech, {
-		isCancelled: () => false,
-		onWait: (wait) => waits.push(wait),
+	for (let i = 0; i < 38; i++) {
+		const context = { idempotencyKey: `clip-${i}` };
+
+		await executeWithRetry(() => provider.synthesize(speech, context), {
+			isCancelled: () => false,
+			onWait: (wait) => waits.push(wait),
+			clock,
+		});
+		expect(keys[i * 2]).toBe(keys[i * 2 + 1]);
+	}
+
+	expect(new Set(keys).size).toBe(38);
+	expect(now).toBe(38 * 65000);
+	expect(waits[0]).toEqual({
+		reason: "rate_limited",
+		retryAt: 65000,
+		attempt: 1,
 	});
-	expect(now).toBe(65000);
-	expect(waits).toEqual([
-		{ reason: "rate_limited", retryAt: 65000, attempt: 1 },
-		undefined,
-	]);
-	expect((calls[0].headers as any)["Idempotency-Key"]).toBe(
-		(calls[1].headers as any)["Idempotency-Key"],
-	);
-});
-
-test("Paxa bounds concurrency retries and clears wait on cancellation", async () => {
-	let now = 0;
-	let calls = 0;
-	const waits: any[] = [];
-	const provider = new PaxaProvider(
-		credentials,
-		new FileJsonCache(temp()),
-		async () => {
-			calls++;
-			return Response.json({ title: "concurrency_limited" }, { status: 429 });
-		},
-		() => {},
-		{
-			now: () => now,
-			sleep: async (ms) => {
-				now += ms;
-			},
-		},
-	);
-	const speech = {
-		type: "speech" as const,
-		id: "a",
-		speaker: "s",
-		provider: "paxa",
-		voice: "x",
-		text: "hello",
-		speed: 1,
-		seed: 0,
-	};
+	expect(waits[1]).toBeUndefined();
+	let attempts = 0;
 
 	await expect(
-		provider.synthesize(speech, {
-			isCancelled: () => now >= 250,
-			onWait: (wait) => waits.push(wait),
-		}),
-	).rejects.toThrow("cancelled");
-	expect(calls).toBe(1);
-	expect(waits).toEqual([
-		{ reason: "concurrency_limited", retryAt: 1000, attempt: 1 },
-		undefined,
-	]);
-	now = 0;
-	await expect(provider.synthesize(speech)).rejects.toThrow(
-		"retries exhausted",
-	);
-	expect(calls).toBe(9);
-});
-
-test("retry budget resets for each of 38 clips and nonretryable responses fail immediately", async () => {
-	let now = 0;
-	let calls = 0;
-	const provider = new PaxaProvider(
-		credentials,
-		new FileJsonCache(temp()),
-		async () => {
-			calls++;
-			return calls % 2
-				? Response.json({ title: "rate_limited" }, { status: 429 })
-				: new Response(wav(Buffer.alloc(4)));
-		},
-		() => {},
-		{
-			now: () => now,
-			sleep: async (ms) => {
-				now += ms;
+		executeWithRetry(
+			async () => {
+				attempts++;
+				throw new RetryableError("limited", "concurrency_limited");
 			},
-		},
-	);
-	const speech = {
-		type: "speech" as const,
-		id: "a",
-		speaker: "s",
-		provider: "paxa",
-		voice: "x",
-		text: "hello",
-		speed: 1,
-		seed: 0,
-	};
+			{ isCancelled: () => false, onWait: () => {}, clock },
+		),
+	).rejects.toThrow("retries exhausted");
+	expect(attempts).toBe(8);
+	const cancelAt = now + 250;
 
-	for (let i = 0; i < 38; i++)
-		await provider.synthesize({ ...speech, id: String(i) });
-
-	expect(calls).toBe(76);
-	expect(now).toBe(38 * 60000);
-	let failures = 0;
-	const denied = new PaxaProvider(
-		credentials,
-		new FileJsonCache(temp()),
-		async () => {
-			failures++;
-			return new Response(null, { status: 402 });
-		},
-	);
-
-	await expect(denied.synthesize(speech)).rejects.toThrow("HTTP 402");
-	expect(failures).toBe(1);
+	await expect(
+		executeWithRetry(
+			async () => {
+				throw new RetryableError("limited", "concurrency_limited");
+			},
+			{
+				isCancelled: () => now >= cancelAt,
+				onWait: (wait) => waits.push(wait),
+				clock,
+			},
+		),
+	).rejects.toThrow("cancelled");
+	expect(waits.at(-1)).toBeUndefined();
+	attempts = 0;
+	await expect(
+		executeWithRetry(
+			async () => {
+				attempts++;
+				throw new Error("denied");
+			},
+			{ isCancelled: () => false, onWait: () => {}, clock },
+		),
+	).rejects.toThrow("denied");
+	expect(attempts).toBe(1);
 });

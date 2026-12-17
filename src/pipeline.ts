@@ -1,5 +1,7 @@
 import type { Registry } from "./registry";
 import fs from "node:fs";
+import crypto from "node:crypto";
+import { executeWithRetry } from "./retry";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { wav, pcmData } from "./audio/wav";
@@ -80,7 +82,9 @@ export async function generate(s: Store, j: Job, providers: Registry) {
 			let b: Buffer | undefined = s.cache(e, identity);
 
 			if (!b) {
-				b = await definition.synthesize(e, {
+				const context = { idempotencyKey: crypto.randomUUID() };
+
+				b = await executeWithRetry(() => definition.synthesize(e, context), {
 					isCancelled: () => Boolean(s.get(j.id)?.cancel),
 					onWait: (waiting) => {
 						if (waiting) j.progress.waiting = waiting;

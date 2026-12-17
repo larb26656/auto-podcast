@@ -1,4 +1,5 @@
 export type { Provider } from "./providers/types";
+export { RetryableError } from "./providers/types";
 export {
 	WayuProvider,
 	VOICES,

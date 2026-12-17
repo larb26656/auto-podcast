@@ -3,9 +3,19 @@ import type { Speech } from "../compiler";
 export type Voice = { id: string; name: string };
 
 export type SynthesisContext = {
-	isCancelled(): boolean;
-	onWait(wait?: { reason: string; retryAt: number; attempt: number }): void;
+	idempotencyKey: string;
 };
+
+export class RetryableError extends Error {
+	constructor(
+		message: string,
+		readonly reason: "rate_limited" | "concurrency_limited" | "transient",
+		readonly retryAfterMs?: number,
+	) {
+		super(message);
+		this.name = "RetryableError";
+	}
+}
 
 export interface Provider {
 	voices(): Promise<Voice[]>;
