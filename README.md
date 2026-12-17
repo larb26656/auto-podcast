@@ -193,16 +193,3 @@ Use `npm run dev -- <command>` to run the CLI directly from TypeScript without b
 ## License
 
 The package declares the ISC license. Wayu model weights are [CC BY-NC 4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge): attribution is required and commercial use is prohibited. The Wayu inference code is Apache-2.0. Check the applicable licenses before use or distribution.
-
-Jobs automatically retry provider rate and concurrency limits per clip. During a wait,
-`status <jobId> --json` reports `progress.waiting` with the reason, retry time
-(Unix milliseconds), and retry attempt; `cancel <jobId>` interrupts the wait.
-Rate limits honor a provider's Retry-After header; missing headers and concurrency
-limits use bounded backoff, with at most seven retries per clip. Identical
-requests retain the same idempotency key. See Paxa's [rate limits](https://paxalabs.com/docs/rate-limits)
-and [idempotency](https://paxalabs.com/docs/idempotency) documentation.
-
-Providers signal failures with typed provider errors. The executor retries rate
-and concurrency limits; it retries a temporary outage only when the provider
-marks the request safe to repeat. Authentication, invalid request, and unknown
-provider errors stop the job.
