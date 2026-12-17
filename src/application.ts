@@ -1,3 +1,5 @@
+import axios from "axios";
+import { PaxaClient } from "./providers/paxa-client";
 import { closeRegistry } from "./registry";
 import os from "node:os";
 import path from "node:path";
@@ -58,6 +60,7 @@ export async function registry(): Promise<Registry> {
 					"json-cache",
 				),
 			),
+			new PaxaClient(axios.create({ baseURL: "https://api.paxalabs.com" })),
 		);
 		return providers;
 	} catch (error) {
