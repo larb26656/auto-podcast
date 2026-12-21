@@ -4,7 +4,12 @@ import { submit, generate, status, list, cancel } from "./commands/jobs";
 import { worker } from "./commands/worker";
 import { compileFile, renderFile } from "./commands/dialogue";
 import { cache, clean } from "./commands/storage";
-import { voices, checkReadiness, providers } from "./commands/environment";
+import {
+	voices,
+	checkReadiness,
+	providers,
+	usage,
+} from "./commands/environment";
 
 import { Application, registry } from "./application";
 
@@ -70,6 +75,7 @@ function createProgram(app: Application) {
 		"List providers or show provider details",
 		"[provider]",
 	).action(bind(providers));
+	command("usage", "Show provider usage", "<provider>").action(bind(usage));
 	command("voices", "List voices").action(bind(voices));
 	command("readiness", "Check dependencies").action(bind(checkReadiness));
 	command("worker", "Process queued jobs").action((options, command) =>

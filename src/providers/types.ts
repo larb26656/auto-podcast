@@ -49,7 +49,30 @@ export class ProviderUnavailableError extends ProviderError {
 export class AuthenticationError extends ProviderError {}
 export class InvalidRequestError extends ProviderError {}
 
+export type UsageResource = {
+	id: string;
+	scope: "account" | "api_key" | "plan";
+	unit: string;
+	used?: number;
+	limit?: number | null;
+	remaining?: number;
+	period?: {
+		startsAt?: string;
+		endsAt?: string;
+		interval?: "minute" | "day" | "month";
+	};
+	breakdown?: { id: string; remaining: number }[];
+};
+
+export type UsageSnapshot = {
+	provider: string;
+	fetchedAt: string;
+	resources: UsageResource[];
+	details?: Record<string, unknown>;
+};
+
 export interface Provider {
+	getUsage?(): Promise<UsageSnapshot>;
 	voices(): Promise<Voice[]>;
 	cacheIdentity: string;
 	readiness(): Promise<{ ready: boolean; message?: string }>;

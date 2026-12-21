@@ -86,6 +86,7 @@ test("provider uses an injected client for catalogue and error mapping", async (
 	let calls = 0;
 	const client: PaxaApi = {
 		checkAccount: async () => {},
+		getAccount: async () => ({}),
 		listVoices: async () => {
 			calls++;
 			return voiceData.voices;

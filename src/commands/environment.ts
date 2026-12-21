@@ -70,3 +70,22 @@ export function providers(
 		}
 	});
 }
+
+export function usage(
+	name: string,
+	_options: unknown,
+	command: Command,
+	registry: Registry,
+) {
+	return execute(command, registry, async ({ out, registry }) => {
+		if (!Object.hasOwn(registry, name))
+			throw new Error(`Unknown provider: ${name}`);
+
+		const provider = registry[name];
+
+		if (!provider.getUsage)
+			throw new Error(`Usage is unsupported for provider: ${name}`);
+
+		out(await provider.getUsage());
+	});
+}
