@@ -1,4 +1,4 @@
-export type { Provider } from "./providers/types";
+export type { Provider, UsageResource, UsageSnapshot } from "./providers/types";
 export {
 	ProviderError,
 	RateLimitError,

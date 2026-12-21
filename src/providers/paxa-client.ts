@@ -26,6 +26,7 @@ export type PaxaSynthesisRequest = {
 
 export interface PaxaApi {
 	checkAccount(key: string): Promise<void>;
+	getAccount(key: string): Promise<unknown>;
 	listVoices(): Promise<PaxaVoice[]>;
 	synthesize(
 		key: string,
@@ -117,6 +118,14 @@ export class PaxaClient implements PaxaApi {
 
 	async checkAccount(key: string): Promise<void> {
 		await this.call("/v1/me", { headers: { Authorization: `Bearer ${key}` } });
+	}
+
+	async getAccount(key: string): Promise<unknown> {
+		const response = await this.call("/v1/me", {
+			headers: { Authorization: `Bearer ${key}` },
+		});
+
+		return response.data;
 	}
 
 	async listVoices(): Promise<PaxaVoice[]> {

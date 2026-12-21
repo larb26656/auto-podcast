@@ -14,6 +14,8 @@ import {
 	type Provider,
 	type Voice,
 	type SynthesisContext,
+	type UsageSnapshot,
+	type UsageResource,
 } from "./types";
 
 const MODEL = "paxa-tts-flash-v2";
@@ -165,6 +167,139 @@ export class PaxaProvider implements Provider {
 				message: "Paxa service unavailable (network or timeout)",
 			};
 		}
+	}
+
+	async getUsage(): Promise<UsageSnapshot> {
+		const key = this.credentials.getApiKey("paxa");
+
+		if (!key) throw new AuthenticationError("Paxa credentials missing");
+
+		let data: unknown;
+
+		try {
+			data = await this.client.getAccount(key);
+		} catch (error) {
+			if (
+				error instanceof PaxaApiError &&
+				(error.status === 401 || error.status === 403)
+			)
+				throw new AuthenticationError(
+					`Paxa authentication failed (HTTP ${error.status})`,
+					error.status,
+				);
+
+			if (error instanceof PaxaApiError && error.kind === "network")
+				throw new ProviderUnavailableError(
+					"Paxa usage unavailable (network or timeout)",
+					true,
+				);
+
+			throw new ProviderError("Paxa usage unavailable");
+		}
+
+		const object = (value: unknown): value is Record<string, unknown> =>
+			value !== null && typeof value === "object" && !Array.isArray(value);
+
+		if (
+			!object(data) ||
+			!object(data.balance) ||
+			!object(data.key) ||
+			!object(data.plan)
+		)
+			throw new ProviderError("Paxa usage response is invalid");
+
+		const number = (value: unknown) =>
+			typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+		for (const [obj, fields] of [
+			[data.balance, ["wallet", "plan", "total"]],
+			[data.key, ["credits_spent", "credit_limit"]],
+			[data.plan, ["rpm", "concurrency", "monthly_credits"]],
+		] as const) {
+			for (const field of fields) {
+				const value = obj[field];
+
+				if (
+					value !== undefined &&
+					!(value === null && (field === "credit_limit" || field === "rpm")) &&
+					!number(value)
+				)
+					throw new ProviderError("Paxa usage response is invalid");
+			}
+		}
+
+		const balance = data.balance;
+		const resources: UsageResource[] = [];
+
+		if (number(data.balance.total)) {
+			const breakdown = (["wallet", "plan"] as const)
+				.filter((id) => number(balance[id]))
+				.map((id) => ({ id, remaining: balance[id] as number }));
+
+			resources.push({
+				id: "credits",
+				scope: "account",
+				unit: "credits",
+				remaining: data.balance.total as number,
+				...(breakdown.length ? { breakdown } : {}),
+			});
+		} else {
+			for (const id of ["wallet", "plan"] as const)
+				if (number(balance[id]))
+					resources.push({
+						id: `credits_${id}`,
+						scope: "account",
+						unit: "credits",
+						remaining: balance[id] as number,
+					});
+		}
+
+		if (
+			number(data.key.credits_spent) ||
+			data.key.credit_limit === null ||
+			number(data.key.credit_limit)
+		)
+			resources.push({
+				id: "credits",
+				scope: "api_key",
+				unit: "credits",
+				...(number(data.key.credits_spent)
+					? { used: data.key.credits_spent as number }
+					: {}),
+				...(data.key.credit_limit === null || number(data.key.credit_limit)
+					? { limit: data.key.credit_limit as number | null }
+					: {}),
+			});
+
+		if (data.plan.rpm === null || number(data.plan.rpm))
+			resources.push({
+				id: "requests",
+				scope: "account",
+				unit: "requests",
+				limit: data.plan.rpm as number | null,
+				period: { interval: "minute" },
+			});
+
+		const details: Record<string, unknown> = {};
+
+		if (
+			typeof data.plan.key === "string" &&
+			["free", "starter", "standard", "pro"].includes(data.plan.key)
+		)
+			details.plan = data.plan.key;
+
+		if (number(data.plan.concurrency))
+			details.concurrency = data.plan.concurrency;
+
+		if (number(data.plan.monthly_credits))
+			details.monthlyCredits = data.plan.monthly_credits;
+
+		return {
+			provider: "paxa",
+			fetchedAt: new Date().toISOString(),
+			resources,
+			...(Object.keys(details).length ? { details } : {}),
+		};
 	}
 
 	async synthesize(c: Speech, context?: SynthesisContext): Promise<Buffer> {

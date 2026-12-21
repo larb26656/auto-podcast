@@ -193,3 +193,7 @@ Use `npm run dev -- <command>` to run the CLI directly from TypeScript without b
 ## License
 
 The package declares the ISC license. Wayu model weights are [CC BY-NC 4.0](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge): attribution is required and commercial use is prohibited. The Wayu inference code is Apache-2.0. Check the applicable licenses before use or distribution.
+
+### Provider usage
+
+Run `auto-podcast usage paxa` to fetch current account credit balances, API key spending, and the account request limit. Add `--json` for compact machine-readable output. A `null` limit means unlimited; an omitted value is unknown. Paxa's key spending and plan settings may lag, and the command does not estimate remaining key credit or request usage. The output excludes API credentials. Wayu does not support usage reporting. See [Paxa's account API](https://paxalabs.com/docs/api/me) for the fields and their timing.
